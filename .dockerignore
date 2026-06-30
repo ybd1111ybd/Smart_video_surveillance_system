@@ -1,0 +1,15 @@
+.git
+.agents
+.codex
+build
+cmake-build-*
+deploy/*/bin/*
+deploy/*/logs/*
+deploy/ai_server/snapshots/*
+snapshots/*
+*.o
+*.a
+*.so
+*.so.*
+*.exe
+

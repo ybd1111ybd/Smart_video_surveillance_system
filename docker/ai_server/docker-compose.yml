@@ -1,0 +1,14 @@
+services:
+  ai_server_dev:
+    build:
+      context: ../..
+      dockerfile: docker/ai_server/Dockerfile
+    image: svss-ai-server-dev:latest
+    container_name: svss-ai-server-dev
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    command: /bin/bash
+    stdin_open: true
+    tty: true
+

@@ -2,6 +2,26 @@
 
 ## 2026-06-30
 
+- Added FFmpeg dependency probing to `server/CMakeLists.txt`.
+- Implemented `FFmpegDecoder::open()` for RTSP URL open, stream discovery, codec initialization, and video metadata output.
+- Updated AI server entry to accept an RTSP URL argument for Phase 2 validation.
+- Implemented AVPacket reading and AVFrame metadata decoding in `FFmpegDecoder::readFrame()`.
+- Updated AI server entry to decode a configurable number of frames, defaulting to 30.
+- Verified local MediaMTX + FFmpeg RTSP simulation with 30 decoded H.264/yuv420p/1280x720 frames.
+- Added `libswscale` conversion from decoded AVFrame to BGR24 `VideoFrame::data`.
+- Updated AI server frame logs to include decoded frame byte size.
+- Verified BGR24 frame output: `1280x720` frames produce `2764800` bytes.
+- Added `StreamWorker` decode thread for RTSP frame production.
+- Wired bounded `BlockingQueue<VideoFrame>` into the AI server main flow for producer/consumer validation.
+- Verified `StreamWorker -> BlockingQueue -> Consumer` with 30 consumed RTSP frames.
+- Added `ffmpeg` CLI to the project AI server Docker image for later RTSP simulation.
+- Added project AI server Docker image based on `nvcr.io/nvidia/tensorrt:23.06-py3`.
+- Added `.dockerignore` and `docker/ai_server/docker-compose.yml`.
+- Built and verified `svss-ai-server-dev:latest` with FFmpeg, OpenCV, SQLite, yaml-cpp, and TensorRT dependencies.
+- Verified AI server scaffold build inside `nvcr.io/nvidia/tensorrt:23.06-py3` with project directory mounted.
+- Added `.gitignore` for build and runtime deploy outputs.
+- Added Docker context documentation for AI server development.
+- Added AI server Phase 2 scaffold: common frame types, frame queue, RTSP source boundary, FFmpeg decoder boundary, and `ai_server` target.
 - Added project `README.md`.
 - Adjusted roadmap: Phase 2 is now AI server RTSP simulation ingest and decode; TensorRT is Phase 3; i.MX6ULL edge capture/streaming is deferred to Phase 4 when board access is available.
 - Defined WebSocket protocol v1.0 for detection, alarm, heartbeat, camera status, and error messages.

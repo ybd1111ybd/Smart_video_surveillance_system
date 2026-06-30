@@ -2,7 +2,7 @@
 
 ## Current Status
 
-已建立 CMake 顶层构建骨架，当前只配置空目标和三端子目录占位，不包含业务代码。
+已建立 CMake 顶层构建骨架。AI Server 已创建 `ai_server` 可执行目标，并接入 FFmpeg 开发库用于 RTSP 拉流和解码。
 
 ## Planned Build Targets
 
@@ -21,6 +21,14 @@
 - `server/CMakeLists.txt`
 - `client/CMakeLists.txt`
 - `cmake/toolchains/imx6ull-linux-gnueabihf.cmake`
+- `harness/context/docker_context.md`
+
+## Current AI Server Skeleton
+
+- Target: `ai_server`
+- Entry: `server/app/main.cpp`
+- Output: `deploy/ai_server/bin/ai_server`
+- Current status: `FFmpegDecoder::open()` can open an RTSP URL, find the video stream, initialize the decoder, and print codec/size metadata. Packet read and frame decode are not implemented yet.
 
 ## Configure Examples
 
@@ -28,6 +36,40 @@ Host skeleton check:
 
 ```bash
 cmake -S . -B build/host
+```
+
+AI server skeleton:
+
+```bash
+cmake -S . -B build/server -DBUILD_SERVER=ON
+cmake --build build/server
+```
+
+AI server RTSP open-stream check:
+
+```bash
+./deploy/ai_server/bin/ai_server deploy/ai_server/config/server.yaml rtsp://127.0.0.1:8554/live
+```
+
+AI server Docker skeleton:
+
+```bash
+docker run --rm --user $(id -u):$(id -g) \
+  -v "$PWD:/workspace" \
+  -w /workspace \
+  nvcr.io/nvidia/tensorrt:23.06-py3 \
+  bash -lc 'cmake -S . -B build/docker-ai-server -DBUILD_SERVER=ON && cmake --build build/docker-ai-server'
+```
+
+Project AI server Docker image:
+
+```bash
+docker build -t svss-ai-server-dev:latest -f docker/ai_server/Dockerfile .
+docker run --rm --user $(id -u):$(id -g) \
+  -v "$PWD:/workspace" \
+  -w /workspace \
+  svss-ai-server-dev:latest \
+  bash -lc 'cmake -S . -B build/docker-ai-server -DBUILD_SERVER=ON && cmake --build build/docker-ai-server'
 ```
 
 Edge cross-compile skeleton:

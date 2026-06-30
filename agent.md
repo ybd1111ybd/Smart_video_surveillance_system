@@ -19,8 +19,9 @@ Then read one task-specific file:
 | Database schema | `harness/contracts/database_schema.md` |
 | Build environment | `harness/context/build_context.md` |
 | Runtime environment | `harness/context/run_context.md` |
-Before starting work, state:
+Strict requirement before any project work:
 `Harness loaded. Current phase: <phase>. Task domain: <edge/server/client/deploy/integration>.`
+This statement must be printed exactly before analysis, edits, builds, tests, or commits.
 Read `ARCHITECTURE.md` only when a task file explicitly asks for relevant sections.
 Repository files are long-term memory; chat history is not.
 After structural, interface, config, or behavior changes, update:

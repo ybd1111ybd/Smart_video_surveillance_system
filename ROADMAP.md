@@ -12,7 +12,7 @@
 
 ## Phase 1: 构建系统和配置模板
 
-状态：进行中
+状态：完成
 
 目标：
 
@@ -29,7 +29,7 @@
 
 ## Phase 2: 服务端 RTSP 仿真接入与解码
 
-状态：未开始
+状态：进行中
 
 目标：
 
@@ -38,6 +38,22 @@
 - FFmpeg 解封装和 H.264 解码。
 - 解码帧进入帧队列。
 - 输出可供后续 TensorRT 推理使用的图像帧。
+
+已完成：
+
+- AI Server 模块骨架。
+- FFmpeg 依赖接入 CMake。
+- RTSP URL 打开、视频流识别和解码器初始化。
+- AVPacket 读取和 AVFrame 解码元数据输出。
+- 本机 MediaMTX + FFmpeg 仿真 RTSP 流下连续解码 30 帧验证通过。
+- AVFrame 通过 `libswscale` 转换为 BGR24 `VideoFrame`。
+- BGR24 `VideoFrame::data` 字节数验证通过，`1280x720` 每帧 `2764800` 字节。
+- `StreamWorker` 解码线程和有界 `BlockingQueue<VideoFrame>` 已接入主流程。
+- `StreamWorker -> BlockingQueue -> Consumer` 连续消费 30 帧验证通过。
+
+下一步：
+
+- 定义 YOLO 输入预处理边界，准备进入 Phase 3 TensorRT 推理。
 
 ## Phase 3: TensorRT 推理
 

@@ -1,0 +1,33 @@
+# Build outputs
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+compile_commands.json
+
+# Object and binary files
+*.o
+*.a
+*.so
+*.so.*
+*.dll
+*.dylib
+*.exe
+
+# Runtime deploy outputs
+deploy/*/bin/*
+deploy/*/logs/*
+deploy/ai_server/snapshots/*
+snapshots/*
+
+# Keep directory placeholders
+!deploy/*/bin/.gitkeep
+!deploy/*/logs/.gitkeep
+!deploy/ai_server/snapshots/.gitkeep
+!snapshots/.gitkeep
+
+# Editor and OS files
+.DS_Store
+*.swp
+*.swo
+

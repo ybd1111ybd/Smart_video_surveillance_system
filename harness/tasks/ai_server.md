@@ -37,8 +37,43 @@ AI 服务器负责 RTSP 拉流、解码、TensorRT 推理、目标跟踪、报�
 
 Phase 2 优先实现：
 
-- RTSP 仿真源接入。
-- FFmpeg 拉流和解封装。
-- H.264 软件解码。
-- 帧队列。
-- 解码帧输出到后续推理接口。
+### Phase 2A: RTSP simulation source
+
+- 使用本地视频文件、USB 摄像头或第三方 RTSP 测试流模拟 i.MX6ULL。
+- 默认目标 URL：`rtsp://127.0.0.1:8554/live`。
+- 仿真工具可以使用 MediaMTX、FFmpeg 或其他 RTSP server。
+
+### Phase 2B: Server module skeleton
+
+- `server/common/`: shared frame types and queues.
+- `server/config/`: server configuration structs and parser boundary.
+- `server/stream/`: RTSP source description and stream manager boundary.
+- `server/decoder/`: FFmpeg decoder boundary.
+- `server/app/`: AI server executable entry.
+
+Status: done.
+
+### Phase 2C: FFmpeg open stream
+
+- 打开 RTSP URL。
+- 读取 AVPacket。
+- 识别视频流。
+- 处理断流和打开失败。
+
+Status: done. RTSP URL opening, stream discovery, codec context initialization, packet reading, and frame metadata decoding are implemented.
+
+### Phase 2D: Decode frame
+
+- H.264 软件解码到视频帧。
+- 输出帧宽、高、时间戳和像素格式。
+- 后续再转换到 OpenCV Mat 或统一 Frame Buffer。
+
+Status: done. AVFrame metadata output is implemented, 30-frame RTSP decode validation passed locally, and BGR24 `VideoFrame::data` byte-size validation passed.
+
+### Phase 2E: Frame queue
+
+- 解码线程写入有界队列。
+- 队列满时丢弃旧帧。
+- 后续推理线程从队列读取最新帧。
+
+Status: done. `StreamWorker` decode thread and bounded `BlockingQueue<VideoFrame>` are implemented, build successfully, and passed local 30-frame RTSP producer/consumer validation.
