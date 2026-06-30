@@ -27,28 +27,41 @@
 - 部署配置和脚本占位。
 - SQLite 初始 schema。
 
-## Phase 2: 边缘端采集与推流
+## Phase 2: 服务端 RTSP 仿真接入与解码
 
 状态：未开始
+
+目标：
+
+- 使用本地视频文件、USB 摄像头或 RTSP 测试源模拟 i.MX6ULL 推流。
+- AI 服务器完成 RTSP 拉流。
+- FFmpeg 解封装和 H.264 解码。
+- 解码帧进入帧队列。
+- 输出可供后续 TensorRT 推理使用的图像帧。
+
+## Phase 3: TensorRT 推理
+
+状态：未开始
+
+目标：
+
+- TensorRT YOLOv8 推理。
+- Inference Worker Pool。
+- Detection Result 输出。
+- 后处理和 NMS。
+
+## Phase 4: i.MX6ULL 端侧采集与推流
+
+状态：等待板卡
 
 目标：
 
 - V4L2 采集。
 - H.264 编码。
 - RTSP/RTP 推流。
+- 端侧看门狗和重连。
 
-## Phase 3: AI 服务器视频接入与推理
-
-状态：未开始
-
-目标：
-
-- FFmpeg 拉流。
-- 软件解码或 NVDEC 扩展。
-- TensorRT YOLOv8 推理。
-- Inference Worker Pool。
-
-## Phase 4: 跟踪、报警和 WebSocket
+## Phase 5: 跟踪、报警和 WebSocket
 
 状态：未开始
 
@@ -58,7 +71,7 @@
 - ROI 报警规则。
 - WebSocket 结果推送。
 
-## Phase 5: Qt 客户端
+## Phase 6: Qt 客户端
 
 状态：未开始
 
@@ -69,7 +82,7 @@
 - 报警管理。
 - SQLite 历史查询。
 
-## Phase 6: 集成、部署和测试
+## Phase 7: 集成、部署和测试
 
 状态：未开始
 

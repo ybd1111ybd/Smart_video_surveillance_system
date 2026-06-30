@@ -35,6 +35,16 @@
 - AI server snapshot dir: `deploy/ai_server/snapshots/`
 - Qt client local database: `deploy/qt_client/database/client_alarm.db`
 
+## Simulation Source
+
+Before the i.MX6ULL board is available, use an RTSP simulation source for AI server development:
+
+```text
+Simulated RTSP source -> AI server FFmpeg decoder -> Frame queue
+```
+
+The simulated source may be a local video file, USB camera, or any RTSP test stream.
+
 ## Script Placeholders
 
 - `deploy/edge_imx6ull/scripts/start.sh`

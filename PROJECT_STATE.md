@@ -20,11 +20,12 @@ Phase 1: 构建系统和配置模板。
 - 已创建端侧、AI 服务器、Qt 客户端配置模板。
 - 已创建部署配置模板和启动/停止脚本占位。
 - 已创建 SQLite 初始 schema：`database/schema.sql`。
+- 已定义 WebSocket v1.0 协议契约：检测、报警、心跳、摄像头状态和错误消息。
+- 已调整路线：由于 i.MX6ULL 暂不在手，优先推进服务端 RTSP 仿真接入与解码，端侧采集推流后移到板卡可用后。
 
 ## Not Started
 
 - 尚未编写业务代码。
-- 尚未定义 WebSocket 协议细节。
 - 尚未实现构建目标源码。
 - 尚未实现端侧、服务器和客户端真实启动脚本逻辑。
 
@@ -32,10 +33,11 @@ Phase 1: 构建系统和配置模板。
 
 - 不使用 WebSocket 传输实时视频帧。
 - 端侧部署目标是 i.MX6ULL Embedded Linux。
+- 当前 i.MX6ULL 板卡暂不可用，端侧真实采集和推流测试暂缓。
 - AI 服务器部署目标是 Ubuntu + NVIDIA GPU + CUDA + TensorRT。
 - Qt 客户端不执行 AI 推理。
 - 部署产物必须放入 `deploy/` 对应子目录，不与源码模块混放。
 
 ## Next Recommended Step
 
-补充 WebSocket 协议细节，然后进入端侧采集与推流阶段。
+进入服务端 RTSP 仿真接入与解码阶段。

@@ -4,6 +4,8 @@
 
 AI 服务器负责 RTSP 拉流、解码、TensorRT 推理、目标跟踪、报警判断和 WebSocket 结果推送。
 
+当前 i.MX6ULL 板卡暂不可用时，AI 服务器开发优先使用本地视频文件、USB 摄像头或 RTSP 测试源模拟端侧视频流。
+
 ## Read When Needed
 
 - `harness/contracts/websocket_protocol.md`
@@ -31,3 +33,12 @@ AI 服务器负责 RTSP 拉流、解码、TensorRT 推理、目标跟踪、报�
 - 运行日志放入 `deploy/ai_server/logs/`。
 - 报警截图放入 `deploy/ai_server/snapshots/`。
 
+## Current Priority
+
+Phase 2 优先实现：
+
+- RTSP 仿真源接入。
+- FFmpeg 拉流和解封装。
+- H.264 软件解码。
+- 帧队列。
+- 解码帧输出到后续推理接口。

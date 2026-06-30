@@ -2,6 +2,9 @@
 
 ## 2026-06-30
 
+- Added project `README.md`.
+- Adjusted roadmap: Phase 2 is now AI server RTSP simulation ingest and decode; TensorRT is Phase 3; i.MX6ULL edge capture/streaming is deferred to Phase 4 when board access is available.
+- Defined WebSocket protocol v1.0 for detection, alarm, heartbeat, camera status, and error messages.
 - Added `.gitkeep` placeholders for empty source, model, deploy, and snapshot directories before first push.
 - 创建 Phase 1 工程骨架：CMake 顶层、三端 CMake 占位、i.MX6ULL 工具链模板。
 - 创建配置模板：`configs/edge.yaml`、`configs/server.yaml`、`configs/client.yaml`。
