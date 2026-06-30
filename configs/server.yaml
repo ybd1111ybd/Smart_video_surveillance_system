@@ -1,0 +1,32 @@
+server:
+  host: "0.0.0.0"
+  websocket_port: 9000
+  snapshot_dir: "snapshots"
+
+inference:
+  engine_path: "models/engine/yolov8n_fp16.engine"
+  input_width: 640
+  input_height: 640
+  confidence_threshold: 0.35
+  nms_threshold: 0.50
+  use_fp16: true
+  use_cuda_stream: true
+  use_pinned_memory: true
+  use_nvdec: false
+  worker_count: 2
+  batch_size: 4
+
+cameras:
+  - id: 1
+    name: "front_gate"
+    rtsp_url: "rtsp://192.168.1.20:8554/live"
+    enabled: true
+
+alarm:
+  duplicate_suppress_seconds: 30
+  loitering_threshold_seconds: 60
+
+logging:
+  level: "info"
+  file: "logs/server.log"
+

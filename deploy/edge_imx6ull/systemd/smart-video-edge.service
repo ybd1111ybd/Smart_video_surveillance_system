@@ -1,0 +1,15 @@
+[Unit]
+Description=Smart Video Edge Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/smart_video/edge
+ExecStart=/opt/smart_video/edge/scripts/start.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+
