@@ -20,3 +20,9 @@
 
 部署目录只放运行产物、配置、脚本、日志和模型，不放源码实现。
 
+## Current Runtime Notes
+
+- AI Server Docker Desktop 验证命令记录在 `deploy/ai_server/RUNBOOK.md`。
+- Docker Desktop 下不要依赖 `--network host` 暴露 WebSocket 端口；使用 `-p 9000:9000`。
+- 容器访问宿主机 MediaMTX RTSP 源时使用 `rtsp://host.docker.internal:8554/live`。
+- 端侧硬件目标为 i.MX6ULL + OV5640。

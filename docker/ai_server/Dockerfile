@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libavutil-dev \
     libswscale-dev \
     libopencv-dev \
+    libboost-dev \
     libsqlite3-dev \
     libyaml-cpp-dev \
     && rm -rf /var/lib/apt/lists/*

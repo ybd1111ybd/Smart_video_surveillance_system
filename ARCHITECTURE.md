@@ -2,11 +2,18 @@
 
 ## 1. 项目文件夹架构
 
-当前项目先构建工程目录骨架，不编写具体业务代码。目录分为源码模块区和部署包区：`edge/`、`server/`、`client/` 保存各端源码模块；`deploy/` 按实际运行环境拆分端侧、服务器和客户端部署目录，避免交叉编译产物、运行配置、模型文件和日志混在一起。
+当前项目目录分为源码模块区、部署包区、工程环境区和 AI Harness 记忆区：`edge/`、`server/`、`client/` 保存各端源码；`deploy/` 按实际运行环境拆分端侧、服务器和客户端部署产物；`docker/`、`cmake/`、`configs/`、`database/` 保存工程构建和配置资源；`harness/` 保存 AI 渐进式工作规则、任务文件、接口契约和长期上下文。模型文件和报警截图属于 AI 服务器部署产物，统一放在 `deploy/ai_server/` 下，不在项目根目录单独维护 `models/` 或 `snapshots/`。
 
 ```text
 Smart_video_surveillance_system/
+├── CMakeLists.txt
+├── README.md
 ├── ARCHITECTURE.md
+├── AGENTS.md
+├── agent.md
+├── PROJECT_STATE.md
+├── ROADMAP.md
+├── CHANGELOG.md
 ├── edge/
 │   ├── capture/
 │   ├── encoder/
@@ -38,6 +45,7 @@ Smart_video_surveillance_system/
 │   │   ├── config/
 │   │   ├── scripts/
 │   │   ├── models/
+│   │   │   ├── pytorch/
 │   │   │   ├── onnx/
 │   │   │   └── engine/
 │   │   ├── logs/
@@ -48,13 +56,18 @@ Smart_video_surveillance_system/
 │       ├── scripts/
 │       ├── logs/
 │       └── database/
-├── models/
-│   ├── onnx/
-│   └── engine/
+├── docker/
+│   └── ai_server/
+├── cmake/
+│   └── toolchains/
 ├── configs/
 ├── database/
-├── snapshots/
+├── build/
 └── harness/
+    ├── tasks/
+    ├── contracts/
+    ├── context/
+    └── decisions/
 ```
 
 目录说明：
@@ -91,6 +104,7 @@ Smart_video_surveillance_system/
 | `deploy/ai_server/bin/` | AI 服务器可执行程序 |
 | `deploy/ai_server/config/` | AI 服务器运行配置，例如 RTSP 源、推理参数、报警规则和 WebSocket 端口 |
 | `deploy/ai_server/scripts/` | 服务器启动、停止、模型转换和性能测试脚本 |
+| `deploy/ai_server/models/pytorch/` | 服务器部署用 PyTorch 权重，仅用于模型转换和归档 |
 | `deploy/ai_server/models/onnx/` | 服务器部署用 ONNX 模型 |
 | `deploy/ai_server/models/engine/` | 服务器部署用 TensorRT Engine |
 | `deploy/ai_server/logs/` | AI 服务器运行日志 |
@@ -101,11 +115,11 @@ Smart_video_surveillance_system/
 | `deploy/qt_client/scripts/` | 客户端启动和打包脚本 |
 | `deploy/qt_client/logs/` | Qt 客户端运行日志 |
 | `deploy/qt_client/database/` | Qt 客户端本地 SQLite 数据库 |
-| `models/onnx/` | YOLOv8 ONNX 模型文件目录 |
-| `models/engine/` | TensorRT `.engine` 推理引擎目录 |
+| `docker/ai_server/` | AI Server 开发容器 Dockerfile 和 Compose 配置 |
+| `cmake/toolchains/` | 交叉编译工具链模板，例如 i.MX6ULL Linux 工具链 |
 | `configs/` | 系统级 YAML/JSON 配置文件目录 |
 | `database/` | SQLite 数据库文件和建表脚本目录 |
-| `snapshots/` | 报警截图保存目录 |
+| `build/` | 本地和容器构建输出目录，不提交到 Git |
 | `harness/` | AI Harness 目录，保存渐进式任务、接口契约、上下文和架构决策 |
 
 ## 2. 文档说明
@@ -1031,7 +1045,7 @@ WebSocket 通信内容包括：
     "alarm_type": "intrusion",
     "alarm_level": "high",
     "track_id": 3,
-    "image_path": "snapshots/camera_1/1001.jpg",
+    "image_path": "deploy/ai_server/snapshots/camera_1/1001.jpg",
     "status": "unhandled"
   }
 }
@@ -1290,10 +1304,10 @@ WebSocketThread
 server:
   websocket_host: "0.0.0.0"
   websocket_port: 9000
-  snapshot_dir: "./snapshots"
+  snapshot_dir: "deploy/ai_server/snapshots"
 
 inference:
-  engine_path: "./models/yolov8n_fp16.engine"
+  engine_path: "deploy/ai_server/models/engine/yolov8n_fp16.engine"
   input_width: 640
   input_height: 640
   confidence_threshold: 0.35
@@ -1754,6 +1768,7 @@ Smart_video_surveillance_system/
       config/
       scripts/
       models/
+        pytorch/
         onnx/
         engine/
       logs/
@@ -1764,17 +1779,16 @@ Smart_video_surveillance_system/
       scripts/
       logs/
       database/
-  models/
-    onnx/
-    engine/
   configs/
     server.yaml
     cameras.yaml
   database/
     schema.sql
-  snapshots/
   harness/
-    architecture.md
+    tasks/
+    contracts/
+    context/
+    decisions/
 ```
 
 ## 24. 开发实施计划

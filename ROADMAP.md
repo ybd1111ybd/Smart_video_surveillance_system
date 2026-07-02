@@ -50,14 +50,16 @@
 - BGR24 `VideoFrame::data` 字节数验证通过，`1280x720` 每帧 `2764800` 字节。
 - `StreamWorker` 解码线程和有界 `BlockingQueue<VideoFrame>` 已接入主流程。
 - `StreamWorker -> BlockingQueue -> Consumer` 连续消费 30 帧验证通过。
+- YOLOv8n 输入预处理边界已实现：BGR24 到 `1x3x640x640` RGB/CHW/normalized float tensor。
+- YOLO 输入预处理输出验证通过：`elements=1228800`、`scale=0.5`、`pad_y=140`。
 
 下一步：
 
-- 定义 YOLO 输入预处理边界，准备进入 Phase 3 TensorRT 推理。
+- 进入 Phase 3 TensorRT 推理骨架。
 
 ## Phase 3: TensorRT 推理
 
-状态：未开始
+状态：进行中
 
 目标：
 
@@ -65,6 +67,27 @@
 - Inference Worker Pool。
 - Detection Result 输出。
 - 后处理和 NMS。
+
+已完成：
+
+- 模型目录规范：`deploy/ai_server/models/pytorch/`、`onnx/`、`engine/`。
+- 已准备 PyTorch 权重：`deploy/ai_server/models/pytorch/yolov8n.pt`。
+- 已生成 ONNX：`deploy/ai_server/models/onnx/yolov8n.onnx`。
+- 已构建 TensorRT FP16 Engine：`deploy/ai_server/models/engine/yolov8n_fp16.engine`。
+- 已实现 TensorRT detector C++ 接口骨架，并接入主流程。
+- TensorRT 8.6.1 Docker 环境下 `ENABLE_TENSORRT=ON` 构建通过。
+- TensorRT 8.6.1 Docker 环境下 `ai_server` 运行验证通过：engine 加载、RTSP 单帧消费、预处理和 detector 接口调用成功。
+- 已实现 TensorRT engine I/O tensor 信息打印、CUDA buffer 分配、CUDA stream、enqueue 推理和输出拷回 CPU 的初始路径。
+- 本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译检查通过。
+- 已实现 YOLOv8 `[1,84,8400]` 输出后处理、COCO 80 类解析、坐标反变换和类别内 NMS。
+- 已新增检测框 JPEG 快照输出，保存到 `deploy/ai_server/snapshots/`。
+- 已接入 OpenCV `core`、`imgcodecs`、`imgproc` 并验证本机构建通过。
+- 已将 YOLOv8 后处理置信度和 NMS 阈值参数化，默认值调整为 `conf=0.45`、`nms=0.35`。
+
+下一步：
+
+- 使用更严格阈值重新验证 COCO 图片检测效果。
+- 增加 COCO GT 框可视化，便于和 TensorRT 检测框对比。
 
 ## Phase 4: i.MX6ULL 端侧采集与推流
 
@@ -79,13 +102,28 @@
 
 ## Phase 5: 跟踪、报警和 WebSocket
 
-状态：未开始
+状态：进行中
 
 目标：
 
 - ByteTrack 跟踪。
 - ROI 报警规则。
 - WebSocket 结果推送。
+
+已完成：
+
+- 新增 `DetectionPublisher`，按 WebSocket v1.0 detection 协议构建检测结果 JSON。
+- 已将 detection JSON 以 stdout mock publish 方式接入 AI Server 主流程。
+- 已新增基于 Boost.Beast 的真实 WebSocket server，默认监听 `ws://0.0.0.0:9000`。
+- `DetectionPublisher` 已接入 WebSocket server 广播路径。
+- 已更新 AI Server Dockerfile，加入 `libboost-dev`。
+- 本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译检查通过。
+
+下一步：
+
+- 重建 AI Server Docker 镜像。
+- 使用 WebSocket 客户端验证 detection JSON 端到端接收。
+- 增加最小报警规则。
 
 ## Phase 6: Qt 客户端
 

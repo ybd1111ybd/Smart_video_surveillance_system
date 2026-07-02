@@ -77,3 +77,41 @@ Status: done. AVFrame metadata output is implemented, 30-frame RTSP decode valid
 - 后续推理线程从队列读取最新帧。
 
 Status: done. `StreamWorker` decode thread and bounded `BlockingQueue<VideoFrame>` are implemented, build successfully, and passed local 30-frame RTSP producer/consumer validation.
+
+### Phase 2F: YOLO input preprocessing boundary
+
+- Convert BGR24 `VideoFrame` to `1x3x640x640` RGB/CHW/normalized float tensor.
+- Preserve letterbox scale and padding metadata for output box remapping.
+- Keep this module independent from TensorRT so it can be tested before engine loading.
+
+Status: done. CPU preprocessing boundary is implemented, builds successfully, and passed local RTSP validation with `1x3x640x640`, `1228800` elements, `scale=0.5`, `pad_x=0`, and `pad_y=140`.
+
+## Phase 3: TensorRT inference
+
+### Phase 3A: Model artifact layout
+
+- PyTorch weights: `deploy/ai_server/models/pytorch/`.
+- ONNX files: `deploy/ai_server/models/onnx/`.
+- TensorRT engines: `deploy/ai_server/models/engine/`.
+- Model artifacts are deployment files and must not be committed to Git.
+
+Status: done. `yolov8n.pt`, `yolov8n.onnx`, and `yolov8n_fp16.engine` are available under the AI server deploy model directories. Model artifacts are ignored by Git.
+
+### Phase 3B: TensorRT detector interface
+
+- Load `deploy/ai_server/models/engine/yolov8n_fp16.engine`.
+- Create TensorRT runtime, engine, execution context, input/output buffers.
+- Accept `TensorInput` from the preprocessing module.
+- Return `std::vector<Detection>` for downstream tracking, alarms, and WebSocket output.
+
+Status: in progress. Detector interface and main-flow integration are implemented. Default build checks engine file availability without TensorRT runtime. `ENABLE_TENSORRT=ON` discovers CUDA runtime headers/libs and builds on host. Runtime validation previously passed by running `ai_server` in Docker with engine load, one RTSP frame, preprocessing, and detector interface call. TensorRT I/O metadata logging, CUDA input/output buffers, CUDA stream, enqueue, output copy, YOLOv8 `[1,84,8400]` postprocessing, COCO class mapping, confidence filtering, letterbox coordinate remapping, class-wise NMS, threshold configuration, and detection snapshot output are implemented. Docker runtime validation with COCO images and stricter thresholds is next.
+
+## Phase 5: Tracking, alarm, and WebSocket
+
+### Phase 5A: Detection result message
+
+- Build WebSocket v1.0 detection JSON from `VideoFrame` and `std::vector<Detection>`.
+- Include camera ID, timestamp, sequence, frame metadata, class, confidence, track ID, and source-frame bbox.
+- Keep real-time video out of WebSocket.
+
+Status: in progress. `DetectionPublisher` builds protocol-compatible detection JSON and is wired into the AI Server main flow. A Boost.Beast WebSocket server listens on `ws://0.0.0.0:9000` and broadcasts detection JSON to connected clients. External WebSocket client validation is next.

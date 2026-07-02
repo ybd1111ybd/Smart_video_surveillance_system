@@ -1,7 +1,28 @@
 # Changelog
 
+## 2026-07-02
+
+- Verified RTSP simulation, TensorRT 8 AI Server inference, WebSocket broadcast, and host Python WebSocket client reception end to end under Docker Desktop.
+- Updated `deploy/ai_server/RUNBOOK.md` to use Docker Desktop-compatible networking: `-p 9000:9000` for WebSocket and `host.docker.internal:8554` for RTSP access from containers.
+- Recorded the edge hardware target as i.MX6ULL with OV5640 camera in runtime and task documentation.
+
 ## 2026-06-30
 
+- Added `deploy/ai_server/RUNBOOK.md` with copyable commands for MediaMTX, synthetic RTSP publishing, TensorRT 8 Docker AI server runtime, and WebSocket client validation.
+- Updated the documented repository layout to separate source modules, deployment packages, engineering context, and AI harness memory.
+- Standardized model artifacts and alarm snapshots under `deploy/ai_server/`; root-level `models/` and `snapshots/` are deprecated and ignored.
+- Updated README, architecture, WebSocket alarm example, project state, and ignore rules to match the current directory policy.
+- Implemented initial TensorRT runtime execution path: engine I/O tensor logging, CUDA input/output buffers, CUDA stream, enqueue call, and output copy back to CPU.
+- Verified host default build and host `ENABLE_TENSORRT=ON` compile path after TensorRT runtime execution changes.
+- Implemented YOLOv8 output postprocessing for `[1,84,8400]`: COCO 80-class decoding, confidence filtering, letterbox coordinate remapping, class-wise NMS, and detection log output.
+- Verified host default build and host `ENABLE_TENSORRT=ON` compile path after YOLOv8 postprocessing changes.
+- Added `SnapshotWriter` to draw detection boxes and labels on BGR24 frames and save JPEG snapshots under `deploy/ai_server/snapshots/`.
+- Added OpenCV `core`, `imgcodecs`, and `imgproc` linkage to the AI server target and verified host build paths.
+- Made YOLOv8 postprocess confidence and NMS thresholds configurable from the command line, with stricter defaults `conf=0.45` and `nms=0.35`.
+- Added `DetectionPublisher` to build WebSocket v1.0 detection JSON from frame metadata and detections.
+- Wired detection JSON into the AI server main flow through stdout mock publish as the first Phase 5 WebSocket boundary.
+- Added Boost.Beast WebSocket server listening on `ws://0.0.0.0:9000` and wired detection JSON broadcasting to connected clients.
+- Added `libboost-dev` to the AI server Docker image for Boost.Beast/Asio headers.
 - Added FFmpeg dependency probing to `server/CMakeLists.txt`.
 - Implemented `FFmpegDecoder::open()` for RTSP URL open, stream discovery, codec initialization, and video metadata output.
 - Updated AI server entry to accept an RTSP URL argument for Phase 2 validation.
@@ -14,6 +35,19 @@
 - Added `StreamWorker` decode thread for RTSP frame production.
 - Wired bounded `BlockingQueue<VideoFrame>` into the AI server main flow for producer/consumer validation.
 - Verified `StreamWorker -> BlockingQueue -> Consumer` with 30 consumed RTSP frames.
+- Added YOLOv8n input preprocessing boundary from BGR24 `VideoFrame` to `1x3x640x640` RGB/CHW/normalized float tensor.
+- Added letterbox metadata output for later detection box coordinate remapping.
+- Verified YOLO preprocessing output with `1228800` tensor elements and expected `1280x720 -> 640x640` letterbox metadata.
+- Added AI server model artifact layout: `pytorch/`, `onnx/`, and `engine/`.
+- Placed `yolov8n.pt` under `deploy/ai_server/models/pytorch/` and ignored model binaries in Git.
+- Generated `deploy/ai_server/models/onnx/yolov8n.onnx`.
+- Built `deploy/ai_server/models/engine/yolov8n_fp16.engine` with TensorRT 8.6.1 FP16 `trtexec`.
+- Added TensorRT detector C++ interface skeleton and wired it into the AI server main flow.
+- Added detection result structure for downstream tracking, alarms, and WebSocket output.
+- Fixed TensorRT-enabled CMake configuration by adding CUDA runtime include/library discovery.
+- Verified host `ENABLE_TENSORRT=ON` compile path; runtime engine validation remains pinned to TensorRT 8.6.1 Docker.
+- Verified TensorRT 8.6.1 Docker `ENABLE_TENSORRT=ON` build path.
+- Verified TensorRT 8.6.1 Docker runtime path: `ai_server` loads `yolov8n_fp16.engine`, consumes one RTSP frame, preprocesses it, and calls detector interface.
 - Added `ffmpeg` CLI to the project AI server Docker image for later RTSP simulation.
 - Added project AI server Docker image based on `nvcr.io/nvidia/tensorrt:23.06-py3`.
 - Added `.dockerignore` and `docker/ai_server/docker-compose.yml`.

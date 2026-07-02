@@ -2,12 +2,13 @@
 
 ## Current Phase
 
-Phase 2: 服务端 RTSP 仿真接入与解码。
+Phase 5: 跟踪、报警和 WebSocket。
 
 ## Completed
 
 - 已创建源码模块目录：`edge/`、`server/`、`client/`。
 - 已创建部署目录：`deploy/edge_imx6ull/`、`deploy/ai_server/`、`deploy/qt_client/`。
+- 已统一目录规范：源码目录只放 `edge/`、`server/`、`client/`，模型、日志和报警截图统一归入 `deploy/ai_server/`，根目录 `models/` 和 `snapshots/` 不再作为正式目录。
 - 已编写完整架构方案：`ARCHITECTURE.md`。
 - 已明确视频流通过 RTSP 传输，检测结果和报警事件通过 WebSocket 传输。
 - 已明确 i.MX6ULL 只做采集、编码、推流，不做 AI 推理。
@@ -39,10 +40,41 @@ Phase 2: 服务端 RTSP 仿真接入与解码。
 - 已实现 `StreamWorker` 解码线程，将 RTSP 拉流、解码、BGR24 转换从主线程移入独立生产者线程。
 - 已将 `BlockingQueue<VideoFrame>` 作为有界帧队列接入主流程，队列满时丢弃旧帧，主线程从队列消费帧。
 - 已在本机 RTSP 仿真源下验证 `StreamWorker -> BlockingQueue -> Consumer` 连续消费 30 帧成功。
+- 已定义 YOLOv8n 输入预处理边界：BGR24 `VideoFrame` 到 `1x3x640x640` RGB/CHW/normalized float tensor。
+- 已输出 letterbox 元数据：scale、pad_x、pad_y，用于后续检测框坐标反变换。
+- 已在本机 RTSP 仿真源下验证 YOLO 预处理输出成功：`tensor=1x3x640x640`、`elements=1228800`、`scale=0.5`、`pad_x=0`、`pad_y=140`。
+- 已规范 AI Server 模型部署目录：`pytorch/`、`onnx/`、`engine/`。
+- 已将现成 `yolov8n.pt` 放入 `deploy/ai_server/models/pytorch/yolov8n.pt`。
+- 已生成并归档 YOLOv8n ONNX：`deploy/ai_server/models/onnx/yolov8n.onnx`。
+- 已使用 TensorRT 8.6.1 `trtexec --fp16` 构建并归档 FP16 Engine：`deploy/ai_server/models/engine/yolov8n_fp16.engine`。
+- 已新增 TensorRT detector C++ 接口骨架：`detection.h`、`tensorrt_detector.h`、`tensorrt_detector.cpp`。
+- 已将主流程接到 `YoloTensorRTDetector::loadEngine()` 和 `infer()` 边界，默认构建先检查 engine 文件并返回空检测结果。
+- 已修复 `ENABLE_TENSORRT=ON` 时的 CUDA runtime include/library 查找，支持 `/usr/local/cuda*/targets/x86_64-linux/` 布局。
+- 已验证主机 `ENABLE_TENSORRT=ON` 构建通过；主机 TensorRT 11 仅用于编译检查，不用于加载 TensorRT 8.6.1 engine。
+- 已验证 TensorRT 8.6.1 Docker 环境下 `ENABLE_TENSORRT=ON` 构建通过。
+- 已在 TensorRT 8.6.1 Docker 环境下运行 `ai_server`，验证 `yolov8n_fp16.engine` 加载、RTSP 单帧消费、YOLO 预处理和 detector 接口调用成功。
+- 已实现 TensorRT engine I/O tensor 信息打印、CUDA input/output buffer 分配、CUDA stream、enqueue 推理调用和输出拷回 CPU 的初始路径。
+- 已验证本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译路径通过；TensorRT 8.6.1 Docker runtime 需用户本地运行命令验证。
+- 已实现 YOLOv8 `[1,84,8400]` 输出后处理：COCO 80 类解析、置信度过滤、letterbox 坐标反变换、类别内 NMS 和检测框日志输出。
+- 已验证本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译路径通过；TensorRT 8.6.1 Docker 检测结果需用户本地运行命令验证。
+- 已新增检测结果可视化快照输出：`SnapshotWriter` 将 BGR24 帧和检测框保存为 JPEG 到 `deploy/ai_server/snapshots/`。
+- 已在 CMake 中接入 OpenCV `core`、`imgcodecs`、`imgproc` 组件，并验证本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译路径通过。
+- 已将 YOLOv8 后处理阈值参数化，默认置信度阈值调整为 `0.45`，类别内 NMS 阈值调整为 `0.35`，运行时可通过命令行覆盖。
+- 已进入 Phase 5，新增 `DetectionPublisher`，按 WebSocket v1.0 detection 协议构建 JSON 消息并以 stdout mock publish 方式接入 AI Server 主流程。
+- 已验证本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译路径通过。
+- 已新增基于 Boost.Beast 的真实 WebSocket server，默认监听 `ws://0.0.0.0:9000`，支持客户端连接管理和 detection JSON 广播。
+- 已将 `DetectionPublisher` 从 stdout mock publish 升级为优先广播到真实 WebSocket server，并保留日志输出。
+- 已验证本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译路径通过。
+- 已更新 AI Server Dockerfile，加入 `libboost-dev` 以支持容器内编译 Boost.Beast WebSocket server。
+- 已新增 AI Server RTSP/TensorRT/WebSocket 运行手册：`deploy/ai_server/RUNBOOK.md`，便于复制 Docker、推流和 WebSocket 验证命令。
+- 已在 Docker Desktop 环境完成 RTSP 仿真源、TensorRT 8 AI Server 和宿主机 WebSocket 客户端端到端验证，宿主机成功接收 detection JSON。
+- 已将 Docker Desktop 运行方式固化为 `-p 9000:9000` 暴露 WebSocket，容器内使用 `host.docker.internal:8554` 访问 RTSP 源。
+- 已记录端侧硬件目标：i.MX6ULL + OV5640 摄像头。
 
 ## Not Started
 
 - 尚未实现端侧、服务器和客户端真实启动脚本逻辑。
+- 尚未实现 COCO GT 框可视化对比、ByteTrack 跟踪和报警规则。
 
 ## Constraints
 
@@ -56,4 +88,4 @@ Phase 2: 服务端 RTSP 仿真接入与解码。
 
 ## Next Recommended Step
 
-进入 TensorRT 前置准备：定义 YOLO 输入预处理边界，或开始 Phase 3 TensorRT YOLOv8n FP16 推理骨架。
+进入 Phase 5 后续功能设计：ByteTrack 跟踪或最小报警规则；端侧 i.MX6ULL + OV5640 开发等待板卡可用后推进。

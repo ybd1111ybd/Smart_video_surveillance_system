@@ -72,6 +72,8 @@ docker run --rm --user $(id -u):$(id -g) \
   bash -lc 'cmake -S . -B build/docker-ai-server -DBUILD_SERVER=ON && cmake --build build/docker-ai-server'
 ```
 
+AI server Docker image dependencies include FFmpeg dev libraries, OpenCV dev libraries, SQLite dev libraries, yaml-cpp dev libraries, and Boost headers for Boost.Beast WebSocket support.
+
 Edge cross-compile skeleton:
 
 ```bash

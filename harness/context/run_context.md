@@ -18,7 +18,8 @@
 
 ## Current Status
 
-已创建配置模板和部署脚本占位。
+已创建配置模板和部署脚本占位。AI Server RTSP/TensorRT/WebSocket Docker Desktop
+验证已通过，运行命令记录在 `deploy/ai_server/RUNBOOK.md`。
 
 ## Config Templates
 
@@ -30,10 +31,13 @@
 
 ## Runtime Defaults
 
+- Edge hardware target: i.MX6ULL with OV5640 camera.
 - Edge RTSP URL: `rtsp://0.0.0.0:8554/live`
 - AI server WebSocket port: `9000`
 - AI server snapshot dir: `deploy/ai_server/snapshots/`
 - Qt client local database: `deploy/qt_client/database/client_alarm.db`
+- AI server detection snapshots are JPEG files written under `deploy/ai_server/snapshots/` when detections exist.
+- AI server WebSocket endpoint: `ws://0.0.0.0:9000`, client test endpoint: `ws://127.0.0.1:9000`.
 
 ## Simulation Source
 
@@ -44,6 +48,11 @@ Simulated RTSP source -> AI server FFmpeg decoder -> Frame queue
 ```
 
 The simulated source may be a local video file, USB camera, or any RTSP test stream.
+
+For Docker Desktop validation, publish MediaMTX on host port `8554`, let
+containerized FFmpeg and AI Server access RTSP through
+`rtsp://host.docker.internal:8554/live`, and publish AI Server WebSocket with
+`-p 9000:9000`.
 
 ## Script Placeholders
 

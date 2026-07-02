@@ -38,12 +38,15 @@ WebSocket must not be used to transmit real-time video frames.
 edge/                 i.MX6ULL edge-side source modules
 server/               AI server source modules
 client/               Qt client source modules
-deploy/               runtime deployment packages
+deploy/               runtime deployment packages split by target
+deploy/edge_imx6ull/  edge-device runtime package
+deploy/ai_server/     AI server runtime package, models, logs, snapshots
+deploy/qt_client/     Qt client runtime package and local database
 configs/              configuration templates
 database/             SQLite schema
-models/               ONNX and TensorRT engine placeholders
 harness/              AI harness, task docs, contracts, context, decisions
 docker/               project Docker images and compose files
+cmake/                CMake toolchain templates
 ARCHITECTURE.md       full architecture document
 agent.md              AI progressive-disclosure entry rule
 PROJECT_STATE.md      long-term project state
@@ -55,7 +58,7 @@ ROADMAP.md            phased roadmap
 Current phase:
 
 ```text
-Phase 2: AI server RTSP simulation ingest and decode
+Phase 3: TensorRT inference
 ```
 
 Completed:
@@ -75,11 +78,17 @@ Completed:
 - `StreamWorker` decode thread.
 - Bounded `BlockingQueue<VideoFrame>` producer/consumer flow.
 - 30-frame validation for `StreamWorker -> BlockingQueue -> Consumer`.
+- YOLOv8n preprocessing from BGR24 frames to `1x3x640x640` RGB/CHW normalized tensors.
+- Model deployment layout under `deploy/ai_server/models/{pytorch,onnx,engine}/`.
+- YOLOv8n PyTorch, ONNX, and TensorRT FP16 engine artifacts prepared locally.
+- TensorRT detector C++ interface wired into the AI server main flow.
+- TensorRT 8.6.1 Docker build validation with `ENABLE_TENSORRT=ON`.
+- Runtime validation in Docker: engine load, RTSP single-frame consume, preprocessing, and detector interface call.
 
 Next:
 
 ```text
-Define the YOLO input preprocessing boundary and prepare Phase 3 TensorRT YOLOv8n FP16 inference.
+Implement TensorRT GPU input/output buffers, enqueue execution, YOLOv8 output postprocessing, and NMS.
 ```
 
 ## Model And Inference Plan

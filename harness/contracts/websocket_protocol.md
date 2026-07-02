@@ -50,6 +50,8 @@ Every message must use this common envelope:
 
 ## Detection Message
 
+Current implementation status: AI Server builds this JSON and broadcasts it through the Boost.Beast WebSocket server on port `9000`.
+
 ```json
 {
   "version": "1.0",
@@ -128,7 +130,7 @@ helmet
       "h": 150
     },
     "roi_name": "front_gate_forbidden_area",
-    "image_path": "snapshots/camera_1/1001.jpg",
+    "image_path": "deploy/ai_server/snapshots/camera_1/1001.jpg",
     "status": "unhandled"
   }
 }
@@ -240,4 +242,3 @@ error
 - Removing or renaming required fields requires a protocol version change.
 - Unknown fields must be ignored by receivers.
 - Required fields must not be null.
-
