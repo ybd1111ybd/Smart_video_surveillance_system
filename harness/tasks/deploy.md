@@ -26,3 +26,6 @@
 - Docker Desktop 下不要依赖 `--network host` 暴露 WebSocket 端口；使用 `-p 9000:9000`。
 - 容器访问宿主机 MediaMTX RTSP 源时使用 `rtsp://host.docker.internal:8554/live`。
 - 端侧硬件目标为 i.MX6ULL + OV5640。
+- Qt 客户端部署启动脚本当前支持 probe 模式：`websocket`、`rtsp`、`overlay`、`ui`。
+- Qt UI 连接本机仿真 RTSP 源时使用：`deploy/qt_client/scripts/start.sh ui --rtsp rtsp://127.0.0.1:8554/live`。
+- Qt UI 同时连接 RTSP 和 AI Server WebSocket 时使用：`deploy/qt_client/scripts/start.sh ui --rtsp rtsp://127.0.0.1:8554/live --ws ws://127.0.0.1:9000`。

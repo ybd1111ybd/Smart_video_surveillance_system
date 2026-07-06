@@ -70,11 +70,28 @@ Phase 5: 跟踪、报警和 WebSocket。
 - 已在 Docker Desktop 环境完成 RTSP 仿真源、TensorRT 8 AI Server 和宿主机 WebSocket 客户端端到端验证，宿主机成功接收 detection JSON。
 - 已将 Docker Desktop 运行方式固化为 `-p 9000:9000` 暴露 WebSocket，容器内使用 `host.docker.internal:8554` 访问 RTSP 源。
 - 已记录端侧硬件目标：i.MX6ULL + OV5640 摄像头。
+- 已新增 MOT17 真实行人视频验证准备脚本：`deploy/ai_server/scripts/prepare_mot17_clip.sh`，用于将本地解压的 MOT17 序列转换为短 MP4 测试视频。
+- 已在 `deploy/ai_server/RUNBOOK.md` 中补充 MOT17 MP4 转换和 RTSP 推流验证流程；MOT17 数据和生成视频作为本地运行产物，不提交 Git。
+- 已新增 Qt 客户端 WebSocket 接收边界探针 `qt_client_ws_probe`，可连接 AI Server WebSocket 并打印 detection JSON 摘要；`BUILD_CLIENT=ON` 构建已通过。
+- 已新增 Qt 客户端 detection 协议解析结构：`DetectionMessage`、`DetectedObject`、`BoundingBox`、`FrameInfo`，并将 `qt_client_ws_probe` 接入结构化解析；已新增 `qt_client_detection_parser_probe` 做本地样例解析验证。
+- 已新增 Qt 客户端 RTSP 播放前置探针 `qt_client_rtsp_probe`，用于通过 FFmpeg 打开 RTSP 并解码指定数量的视频帧，后续供 Qt 视频播放和叠框 UI 复用。
+- 已新增 Qt 客户端检测框叠加前置模块 `client/overlay/overlay_mapper.*`，支持按视频显示区域 letterbox 映射 detection bbox 到客户端视口坐标，并裁剪越界检测框。
+- 已新增 Qt 客户端叠框验证探针 `qt_client_overlay_probe`，验证 1280x720 检测框到等比例视口和 1024x768 letterbox 视口的坐标映射。
+- 已将 `deploy/qt_client/scripts/start.sh` 扩展为 `websocket`、`rtsp`、`overlay` 三种 probe 启动模式。
+- 已新增 Qt5 Widgets 最小 UI 探针 `qt_client_ui_probe` 和 `VideoOverlayWidget`，可在窗口中绘制视频显示区域和样例检测框，并支持 `--self-test` 离屏渲染验证。
+- 已将 `qt_client_ui_probe` 的样例视频区域从纯黑占位改为低亮度测试图案占位，便于区分 UI 绘制正常和真实 RTSP 帧尚未接入。
+- 已新增 Qt 客户端可复用 RTSP 帧读取边界 `RtspFrameReader`，将 RTSP/H.264 解码帧转换为 RGB24，供命令行 probe 和 Qt UI 复用。
+- 已将 `qt_client_ui_probe` 接入 `--rtsp <url>` 模式，可把 RTSP 解码帧转换为 `QImage` 并显示到 `VideoOverlayWidget`；当前本机验证时 `127.0.0.1:8554` 未启动，live RTSP 需先启动仿真源。
+- 已新增 Qt 客户端后台 WebSocket detection 接收边界 `DetectionWebSocketClient`，可在 UI probe 中通过 `--ws <url>` 接收 detection JSON，并把最新检测结果映射为实时 overlay。
+- 已将 `qt_client_ui_probe` 接入 `--ws ws://127.0.0.1:9000` 模式，支持同时使用 `--rtsp` 显示视频和 `--ws` 更新检测框；当前工具沙箱下 live WebSocket 连接测试受限，需在宿主机终端验证。
+- 已新增 Qt 客户端视频线程 `VideoFrameWorker`，通过 `QThread` 在后台读取 RTSP 并向 UI 主线程发送 `QImage`，避免 RTSP 解码阻塞 UI 绘制。
+- 已将 `deploy/qt_client/scripts/start.sh` 继续扩展为 `websocket`、`rtsp`、`overlay`、`ui` 四种 probe 启动模式。
 
 ## Not Started
 
-- 尚未实现端侧、服务器和客户端真实启动脚本逻辑。
+- 尚未实现端侧、服务器和客户端完整真实启动脚本逻辑。
 - 尚未实现 COCO GT 框可视化对比、ByteTrack 跟踪和报警规则。
+- 尚未实现 Qt UI 连接状态栏、WebSocket 自动重连和 RTSP 自动重连。
 
 ## Constraints
 
@@ -88,4 +105,4 @@ Phase 5: 跟踪、报警和 WebSocket。
 
 ## Next Recommended Step
 
-进入 Phase 5 后续功能设计：ByteTrack 跟踪或最小报警规则；端侧 i.MX6ULL + OV5640 开发等待板卡可用后推进。
+进入 Phase 6 Qt 客户端工程化：增强 WebSocket/RTSP 重连和状态显示；报警规则继续暂缓，端侧 i.MX6ULL + OV5640 开发等待板卡可用后推进。

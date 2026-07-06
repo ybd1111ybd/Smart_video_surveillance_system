@@ -38,6 +38,7 @@
 - Qt client local database: `deploy/qt_client/database/client_alarm.db`
 - AI server detection snapshots are JPEG files written under `deploy/ai_server/snapshots/` when detections exist.
 - AI server WebSocket endpoint: `ws://0.0.0.0:9000`, client test endpoint: `ws://127.0.0.1:9000`.
+- Qt client probe launcher: `deploy/qt_client/scripts/start.sh websocket|rtsp|overlay|ui`.
 
 ## Simulation Source
 
@@ -62,3 +63,13 @@ containerized FFmpeg and AI Server access RTSP through
 - `deploy/ai_server/scripts/stop.sh`
 - `deploy/qt_client/scripts/start.sh`
 - `deploy/qt_client/scripts/stop.sh`
+
+Current Qt client start modes:
+
+- `deploy/qt_client/scripts/start.sh websocket ws://127.0.0.1:9000 5`
+- `deploy/qt_client/scripts/start.sh rtsp rtsp://127.0.0.1:8554/live 30`
+- `deploy/qt_client/scripts/start.sh overlay`
+- `deploy/qt_client/scripts/start.sh ui`
+- `deploy/qt_client/scripts/start.sh ui --rtsp rtsp://127.0.0.1:8554/live`
+- `deploy/qt_client/scripts/start.sh ui --rtsp rtsp://127.0.0.1:8554/live --ws ws://127.0.0.1:9000`
+- `QT_QPA_PLATFORM=offscreen deploy/qt_client/scripts/start.sh ui --self-test`

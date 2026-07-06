@@ -48,6 +48,45 @@ docker run -d --name svss-ffmpeg-push \
   -f rtsp rtsp://host.docker.internal:8554/live
 ```
 
+## Optional: Prepare MOT17 Real Pedestrian Clip
+
+MOT17 is useful for validating real `person` detections before tracking work.
+The official MOT17 page provides full data as `MOT17.zip` and documents short
+pedestrian sequences such as `MOT17-02-FRCNN`, which is 600 frames at 1920x1080.
+
+Download and extract `MOT17.zip` outside the Git repository, then create a short
+MP4 from one sequence:
+
+```bash
+cd ~/Smart_video_surveillance_system
+
+deploy/ai_server/scripts/prepare_mot17_clip.sh \
+  /path/to/MOT17 \
+  MOT17-02-FRCNN \
+  10 \
+  deploy/ai_server/test_videos/mot17_sample.mp4
+```
+
+Push the MOT17 clip as the RTSP source instead of the synthetic color bars:
+
+```bash
+docker rm -f svss-ffmpeg-push
+
+docker run -d --name svss-ffmpeg-push \
+  -v "$PWD/deploy/ai_server/test_videos:/videos" \
+  svss-ai-server-dev:latest \
+  ffmpeg -re -stream_loop -1 -i /videos/mot17_sample.mp4 \
+  -c:v libx264 -preset ultrafast -tune zerolatency \
+  -x264-params repeat-headers=1:keyint=25:min-keyint=25:scenecut=0 \
+  -pix_fmt yuv420p \
+  -rtsp_transport tcp \
+  -f rtsp rtsp://host.docker.internal:8554/live
+```
+
+With MOT17 video, AI Server logs should show `detections` greater than zero and
+JPEG snapshots should appear under `deploy/ai_server/snapshots/` when detections
+are present.
+
 ## Terminal 3: Start AI Server In TensorRT 8 Docker
 
 Run on the host:

@@ -127,7 +127,7 @@
 
 ## Phase 6: Qt 客户端
 
-状态：未开始
+状态：进行中
 
 目标：
 
@@ -135,6 +135,21 @@
 - 检测框叠加。
 - 报警管理。
 - SQLite 历史查询。
+
+已完成：
+
+- WebSocket detection JSON 接收 probe。
+- Detection JSON 结构化解析和本地样例解析 probe。
+- RTSP 解码前置 probe。
+- 检测框 overlay 坐标映射前置模块和验证 probe。
+- Qt5 Widgets 最小 UI probe，可绘制视频显示区域和样例检测框，并支持离屏自测。
+- Qt UI 已接入 `--rtsp <url>` 模式，可显示 RTSP 解码后的真实视频帧。
+- Qt UI 已接入 `--ws <url>` 模式，可从 WebSocket detection JSON 实时更新检测框。
+- Qt UI 已将 RTSP 拉帧移入 `QThread` 视频线程，避免阻塞 UI 主线程。
+
+下一步：
+
+- 增强 WebSocket/RTSP 重连和状态显示。
 
 ## Phase 7: 集成、部署和测试
 

@@ -5,6 +5,20 @@
 - Verified RTSP simulation, TensorRT 8 AI Server inference, WebSocket broadcast, and host Python WebSocket client reception end to end under Docker Desktop.
 - Updated `deploy/ai_server/RUNBOOK.md` to use Docker Desktop-compatible networking: `-p 9000:9000` for WebSocket and `host.docker.internal:8554` for RTSP access from containers.
 - Recorded the edge hardware target as i.MX6ULL with OV5640 camera in runtime and task documentation.
+- Added `deploy/ai_server/scripts/prepare_mot17_clip.sh` and runbook steps for preparing a short MOT17 pedestrian MP4 to validate real YOLO COCO detections through RTSP.
+- Added `qt_client_ws_probe`, a minimal client-side WebSocket receiver that connects to AI Server and prints detection JSON summaries; verified the `BUILD_CLIENT=ON` build path.
+- Added client-side detection protocol structs and parser, wired `qt_client_ws_probe` to parse detection JSON before printing summaries, and added `qt_client_detection_parser_probe` for local parser validation.
+- Added `qt_client_rtsp_probe`, a client-side FFmpeg RTSP decode probe for validating Qt client video input before UI playback work.
+- Added `client/overlay/overlay_mapper.*` and `qt_client_overlay_probe` to map detection bounding boxes into client viewport coordinates, including letterbox placement and frame-bound clipping.
+- Extended `deploy/qt_client/scripts/start.sh` with `websocket`, `rtsp`, and `overlay` probe modes.
+- Added `qt_client_ui_probe`, a Qt5 Widgets minimal UI probe with `VideoOverlayWidget`, sample overlay rendering, and an offscreen `--self-test` path.
+- Changed the `qt_client_ui_probe` placeholder video area from solid black to a low-brightness test pattern so sample UI rendering is visually distinguishable before real RTSP frames are wired in.
+- Extended `deploy/qt_client/scripts/start.sh` with the `ui` probe mode.
+- Added reusable client `RtspFrameReader` to decode RTSP/H.264 frames into RGB24 for both `qt_client_rtsp_probe` and Qt UI use.
+- Added `qt_client_ui_probe --rtsp <url>` to display decoded RTSP frames as `QImage` content inside `VideoOverlayWidget`; live validation requires an active RTSP source.
+- Added `DetectionWebSocketClient`, a background client-side WebSocket detection receiver for parsed detection JSON.
+- Added `qt_client_ui_probe --ws <url>` to update `VideoOverlayWidget` overlays from live WebSocket detection messages while RTSP video remains on the RTSP path.
+- Added `VideoFrameWorker`, a Qt `QThread` worker that reads RTSP frames in the background and sends `QImage` frames to the UI thread.
 
 ## 2026-06-30
 

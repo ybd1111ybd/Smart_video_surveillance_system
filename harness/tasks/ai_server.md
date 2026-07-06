@@ -106,6 +106,14 @@ Status: done. `yolov8n.pt`, `yolov8n.onnx`, and `yolov8n_fp16.engine` are availa
 
 Status: in progress. Detector interface and main-flow integration are implemented. Default build checks engine file availability without TensorRT runtime. `ENABLE_TENSORRT=ON` discovers CUDA runtime headers/libs and builds on host. Runtime validation previously passed by running `ai_server` in Docker with engine load, one RTSP frame, preprocessing, and detector interface call. TensorRT I/O metadata logging, CUDA input/output buffers, CUDA stream, enqueue, output copy, YOLOv8 `[1,84,8400]` postprocessing, COCO class mapping, confidence filtering, letterbox coordinate remapping, class-wise NMS, threshold configuration, and detection snapshot output are implemented. Docker runtime validation with COCO images and stricter thresholds is next.
 
+### Phase 3C: Real video validation
+
+- Use MOT17 pedestrian video to validate that YOLOv8n COCO `person` detections are produced from real frames.
+- Use `deploy/ai_server/scripts/prepare_mot17_clip.sh` to convert an extracted MOT17 sequence into a short MP4 outside committed artifacts.
+- Push the generated MP4 through the existing MediaMTX/FFmpeg RTSP simulation path.
+
+Status: planned. The MOT17 clip preparation script and runbook commands are available; the large MOT17 dataset and generated MP4 remain local runtime artifacts and must not be committed.
+
 ## Phase 5: Tracking, alarm, and WebSocket
 
 ### Phase 5A: Detection result message
