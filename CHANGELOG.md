@@ -1,7 +1,29 @@
 # Changelog
 
+## 2026-07-10
+
+- Resumed Phase 4 after connecting the ATK-IMX6U board to the WSL2 host over direct Ethernet and verifying lossless ICMP plus SSH access.
+- Recorded the board runtime baseline: Linux 4.1.15/ARMv7, approximately 512 MB RAM, `/dev/video1` as the `mx6s-csi` capture node, `/dev/video0` as the PxP processing node, and available V4L2/FFmpeg/GStreamer tools.
+- Enumerated OV5640 V4L2 capabilities: `RGB565`, `JPEG`, and `YUYV`, including 640x480 at 15/30 fps and driver-reported resolutions up to 2592x1944 at 15 fps.
+- Recorded that the first JPEG request returned a 614400-byte raw frame with an empty reported pixel format; compressed JPEG output remains unverified and the actual two-byte pixel layout must be identified.
+- Validated one OV5640 YUYV 640x480 raw capture at the expected 614400-byte frame size and converted it on-board with FFmpeg 3.0 into a 640x480x24 BMP.
+- Inspected the captured frame on the host: layout is intact, but the image is severely dark (mean RGB approximately 6.6/7.4/10.8 and about 85% of pixels below value 16), requiring a well-lit auto-exposure retest.
+- Repeated OV5640 capture in a well-lit scene after skipping 60 frames; verified correct scene structure and color with no tearing or YUYV byte-order issue, confirming the earlier dark result was environmental.
+- Recorded board FFmpeg 3.0 `libx264` availability as a candidate for the next H.264 real-time performance test.
+- Benchmarked OV5640 YUYV 640x480@30 fps through `libx264` ultrafast/zerolatency: 10 seconds of output took 24.592 seconds (`0.426x`), with 221 duplicate frames out of 300, proving this software configuration is not real-time capable.
+- Confirmed the current board image exposes no H.264 hardware encoder path: no VPU device node and no GStreamer V4L2/i.MX VPU H.264 encoder element.
+- Validated the software fallback at 320x240@15 fps with frame duplication disabled: 150 frames encoded at 15 fps and `1.02x`, about 417 kb/s, with no duplicates or drops and approximately 55% average single-core CPU time.
+- Added ADR 0002 selecting mutually exclusive edge modes: default 2592x1944 JPEG snapshots and optional 320x240@15 fps H.264 real-time video.
+- Added the parameterized `edge_capture_snapshot` shell tool with raw-frame validation, FFmpeg JPEG conversion, temporary-file cleanup, and atomic output publication.
+- Updated edge source/deploy configuration, CMake packaging, snapshot launcher, output directory rules, and oneshot systemd service for the default snapshot mode.
+- Verified snapshot shell syntax, CMake packaging, direct dry-run, and deploy-launcher dry-run; the expected 2592x1944 YUYV raw frame size is 10077696 bytes.
+- Validated `edge_capture_snapshot` on the ATK-IMX6U at 2592x1944: it produced a 1523217-byte baseline JPEG in 6.130 seconds; high-resolution capture ran at about 4-7 fps despite requesting 15 fps.
+- Inspected the 2592x1944 JPEG on the host: frame structure is correct with no tearing or cropping, while the indoor sample remains noisy, slightly blue-purple, and soft, so effective detail requires a well-lit focus-chart retest.
+- Updated edge task, runtime context, project state, and roadmap to replace the former board-unavailable constraint with the active OV5640 hardware validation queue.
+
 ## 2026-07-02
 
+- Added `docs/resume_project_overview.md` as a resume-oriented project recap covering architecture, end-to-end flow, current effects, resume bullet examples, interview focus areas, and known follow-up work.
 - Verified RTSP simulation, TensorRT 8 AI Server inference, WebSocket broadcast, and host Python WebSocket client reception end to end under Docker Desktop.
 - Updated `deploy/ai_server/RUNBOOK.md` to use Docker Desktop-compatible networking: `-p 9000:9000` for WebSocket and `host.docker.internal:8554` for RTSP access from containers.
 - Recorded the edge hardware target as i.MX6ULL with OV5640 camera in runtime and task documentation.

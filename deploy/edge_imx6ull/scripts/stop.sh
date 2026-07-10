@@ -1,5 +1,4 @@
 #!/bin/sh
 set -eu
 
-echo "Edge stop script placeholder. No process is managed yet."
-
+echo "No long-running edge process is active; snapshot mode is one-shot."

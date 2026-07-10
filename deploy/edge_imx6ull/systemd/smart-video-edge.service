@@ -4,12 +4,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-Type=simple
+Type=oneshot
 WorkingDirectory=/opt/smart_video/edge
-ExecStart=/opt/smart_video/edge/scripts/start.sh
-Restart=always
-RestartSec=3
+ExecStart=/opt/smart_video/edge/scripts/start.sh snapshot
 
 [Install]
 WantedBy=multi-user.target
-

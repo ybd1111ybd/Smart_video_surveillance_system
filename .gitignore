@@ -18,6 +18,7 @@ compile_commands.json
 deploy/*/bin/*
 deploy/*/logs/*
 deploy/ai_server/snapshots/*
+deploy/edge_imx6ull/snapshots/*
 deploy/ai_server/test_videos/*
 snapshots/
 
@@ -35,6 +36,7 @@ models/
 !deploy/*/bin/.gitkeep
 !deploy/*/logs/.gitkeep
 !deploy/ai_server/snapshots/.gitkeep
+!deploy/edge_imx6ull/snapshots/.gitkeep
 !deploy/ai_server/test_videos/.gitkeep
 !deploy/ai_server/models/pytorch/.gitkeep
 !deploy/ai_server/models/onnx/.gitkeep

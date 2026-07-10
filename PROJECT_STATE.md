@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-Phase 5: 跟踪、报警和 WebSocket。
+Phase 4: i.MX6ULL 端侧采集与推流（板卡到位，已恢复硬件验证）。
 
 ## Completed
 
@@ -86,6 +86,25 @@ Phase 5: 跟踪、报警和 WebSocket。
 - 已将 `qt_client_ui_probe` 接入 `--ws ws://127.0.0.1:9000` 模式，支持同时使用 `--rtsp` 显示视频和 `--ws` 更新检测框；当前工具沙箱下 live WebSocket 连接测试受限，需在宿主机终端验证。
 - 已新增 Qt 客户端视频线程 `VideoFrameWorker`，通过 `QThread` 在后台读取 RTSP 并向 UI 主线程发送 `QImage`，避免 RTSP 解码阻塞 UI 绘制。
 - 已将 `deploy/qt_client/scripts/start.sh` 继续扩展为 `websocket`、`rtsp`、`overlay`、`ui` 四种 probe 启动模式。
+- 已新增简历项目复盘文档：`docs/resume_project_overview.md`，说明项目框架、端到端链路、当前效果、简历写法和面试重点问题。
+- 已完成 ATK-IMX6U 板卡与 WSL2 主机的网线直连，验证 ICMP 无丢包，并通过兼容 `ssh-rsa` 的 SSH 连接登录板卡。
+- 已确认板卡运行 Linux 4.1.15，约 512 MB 内存；`/dev/video1` 为 `mx6s-csi` 采集节点，`/dev/video0` 为 PxP 处理节点，系统已提供 `v4l2-ctl`、FFmpeg 和 GStreamer 1.0。
+- 已枚举 OV5640 V4L2 格式：`RGB565`、`JPEG`、`YUYV`；640x480 支持 15/30 fps，驱动同时报告最高 2592x1944@15 fps。
+- OV5640 JPEG 640x480 首次采集返回 614400 字节原始数据（恰为每像素 2 字节），且驱动回报的 Pixel Format 为空；枚举到的 JPEG 尚不能视为已验证的压缩输出。
+- 已显式采集 OV5640 YUYV 640x480 单帧，原始帧大小为 614400 字节，并使用板载 FFmpeg 3.0 成功转换为 640x480x24 BMP。
+- 已在充足环境光下跳过 60 帧后复测 OV5640：画面、边缘和颜色正常，无错行、撕裂或 YUYV 字节序异常；平均 RGB 约为 (62, 63, 98)，暗像素约 2.4%，确认首帧过暗为环境问题。
+- 已确认板载 FFmpeg 3.0 编译时启用 `libx264`软件 H.264 编码器。
+- 已完成 OV5640 YUYV 640x480@30 fps -> `libx264` ultrafast/zerolatency 性能测试：输出 10 秒/300 帧 H.264 耗时 24.592 秒，速度 `0.426x`，平均约 13 输出 fps，其中重复 221 帧、丢弃 1 帧；该软编码配置无法满足实时要求。
+- 本次 `libx264` 测试输出 Constrained Baseline/level 3.0、yuv420p、640x480、约 839 kb/s；用户态与内核态 CPU 时间合计约占一个核的 83%。
+- 已盘点板载 H.264 硬件编码能力：系统不存在 `/dev/mxc_vpu` 或 `/dev/vpu`，GStreamer 1.0 也未提供 `v4l2h264enc`、`imxvpuenc_h264` 或 `vpuenc_h264`；当前系统镜像无可用的 H.264 硬件编码路径。
+- 已完成 320x240@15 fps `libx264` ultrafast/zerolatency 降级测试：`-vsync 0` 下 150 帧无复制/丢帧，编码速度 `1.02x`，实际 15 fps，约 417 kb/s，总耗时 11.201 秒（包含设备启动），用户态与内核态 CPU 时间合计约占一个核的 55%。
+- 当前系统镜像的端侧 H.264 软编码验证基线确定为 YUYV 320x240@15 fps、Constrained Baseline、约 400 kb/s、GOP 15、无 B 帧。
+- 已接受 ADR 0002 端侧双模式方案：默认使用 OV5640 2592x1944 YUYV 高分辨率单帧抓拍并转 JPEG，320x240@15 fps `libx264` 作为可选实时模式，两种模式互斥访问 `/dev/video1`。
+- 已实现 `edge/scripts/capture_snapshot.sh`：支持抓拍参数、dry-run、原始帧大小校验、FFmpeg JPEG 转换、临时文件清理和原子替换输出。
+- 已将端侧配置改为 snapshot/realtime 双模式，将默认抓拍启动脚本和 oneshot systemd 服务接入部署目录，并增加抓拍输出目录忽略规则。
+- 已验证端侧抓拍脚本 shell 语法、CMake `edge_scripts` 打包、直接 dry-run 和部署启动脚本 dry-run；2592x1944 YUYV 预期原始帧大小为 10077696 字节。
+- 已将 `edge_capture_snapshot` 部署到 ATK-IMX6U 并完成 2592x1944 实机抓拍：输出 baseline JPEG 为 1523217 字节，总耗时 6.130 秒；高分辨率采集阶段实际约 4-7 fps，低于请求的 15 fps，但单帧抓拍功能已验证。
+- 已在主机检查 2592x1944 JPEG：画面完整，无错行、撕裂或裁切；平均 RGB 约为 (96, 89, 110)，暗像素约 10.35%，高光像素约 2.25%。当前室内样片存在明显噪声、轻微蓝紫偏色和细节偏软，5MP 数据链路验证通过，最终画质尚需强光照测试卡与镜头对焦复测。
 
 ## Not Started
 
@@ -97,7 +116,7 @@ Phase 5: 跟踪、报警和 WebSocket。
 
 - 不使用 WebSocket 传输实时视频帧。
 - 端侧部署目标是 i.MX6ULL Embedded Linux。
-- 当前 i.MX6ULL 板卡暂不可用，端侧真实采集和推流测试暂缓。
+- i.MX6ULL 板卡已可用，端侧开发需兼容板载 Linux 4.1.15 和约 512 MB 内存的资源约束。
 - AI Server 优先使用 Docker 容器进行可复用开发环境验证。
 - AI 服务器部署目标是 Ubuntu + NVIDIA GPU + CUDA + TensorRT。
 - Qt 客户端不执行 AI 推理。
@@ -105,4 +124,4 @@ Phase 5: 跟踪、报警和 WebSocket。
 
 ## Next Recommended Step
 
-进入 Phase 6 Qt 客户端工程化：增强 WebSocket/RTSP 重连和状态显示；报警规则继续暂缓，端侧 i.MX6ULL + OV5640 开发等待板卡可用后推进。
+继续 Phase 4 高分辨率画质标定：在日光或强照明下对准 1-2 米距离的印刷文字/测试卡，检查并必要时调整镜头对焦；画质通过后再验证完整部署包的 `start.sh snapshot` 路径。

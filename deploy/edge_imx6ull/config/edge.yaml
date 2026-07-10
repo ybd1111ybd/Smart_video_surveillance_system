@@ -3,17 +3,35 @@ device:
   name: "imx6ull-edge-01"
 
 camera:
-  device: "/dev/video0"
-  width: 1280
-  height: 720
-  fps: 25
+  device: "/dev/video1"
   pixel_format: "YUYV"
 
-encoder:
-  codec: "h264"
-  bitrate_kbps: 2048
-  gop: 25
-  low_latency: true
+snapshot:
+  enabled: true
+  width: 2592
+  height: 1944
+  requested_fps: 15
+  skip_frames: 15
+  mmap_buffers: 3
+  jpeg_quality: 3
+  output_dir: "snapshots"
+  schedule_enabled: false
+  interval_seconds: 300
+  upload_enabled: false
+  upload_url: ""
+
+realtime:
+  enabled: false
+  width: 320
+  height: 240
+  fps: 15
+  encoder:
+    codec: "h264"
+    preset: "ultrafast"
+    tune: "zerolatency"
+    bitrate_kbps: 400
+    gop: 15
+    b_frames: 0
 
 stream:
   rtsp_url: "rtsp://0.0.0.0:8554/live"
@@ -23,4 +41,3 @@ stream:
 logging:
   level: "info"
   file: "logs/edge.log"
-

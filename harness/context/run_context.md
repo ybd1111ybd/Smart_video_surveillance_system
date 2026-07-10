@@ -21,6 +21,18 @@
 已创建配置模板和部署脚本占位。AI Server RTSP/TensorRT/WebSocket Docker Desktop
 验证已通过，运行命令记录在 `deploy/ai_server/RUNBOOK.md`。
 
+ATK-IMX6U 真实板卡已接入：运行 Linux 4.1.15/ARMv7，约 512 MB 内存，
+OV5640 CSI 采集节点为 `/dev/video1` (`mx6s-csi`)，并已验证 WSL2 主机到板卡的
+直连网络和 SSH 登录。当前 `169.254.0.0/16` 地址由链路本地机制自动生成，
+不作为部署默认值。
+
+端侧默认运行模式为 2592x1944 YUYV 单帧抓拍并转 JPEG，通过
+`deploy/edge_imx6ull/scripts/start.sh snapshot` 启动。可选实时模式的已验证
+软编码基线为 320x240@15 fps、约 400 kb/s，但尚未接入部署启动脚本。
+两种模式必须互斥访问 `/dev/video1`。
+实机 2592x1944 单帧抓拍总耗时约 6.130 秒，高分辨率采集实际约
+4-7 fps；配置中 `requested_fps: 15` 是传感器请求值，不是已保证的实际帧率。
+
 ## Config Templates
 
 | Environment | Source Config | Deploy Config |
@@ -42,7 +54,7 @@
 
 ## Simulation Source
 
-Before the i.MX6ULL board is available, use an RTSP simulation source for AI server development:
+Keep an RTSP simulation source for host-only AI server development and regression testing when the i.MX6ULL board is not part of the test run:
 
 ```text
 Simulated RTSP source -> AI server FFmpeg decoder -> Frame queue
