@@ -1,12 +1,13 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <string>
 
 #include <QImage>
 #include <QObject>
 
-#include "video/rtsp_frame_reader.h"
+#include "video/video_frame_source.h"
 
 namespace svss::client {
 
@@ -14,20 +15,21 @@ class VideoFrameWorker : public QObject {
     Q_OBJECT
 
 public:
-    explicit VideoFrameWorker(std::string rtsp_url, QObject* parent = nullptr);
+    explicit VideoFrameWorker(std::unique_ptr<VideoFrameSource> source,
+                              QObject* parent = nullptr);
 
 public slots:
     void run();
     void stop();
 
 signals:
-    void frameReady(const QImage& image);
+    void frameReady(const QImage& image, qint64 pts_ms, qint64 sequence);
     void statusChanged(const QString& status);
     void errorOccurred(const QString& error);
     void finished();
 
 private:
-    std::string rtsp_url_;
+    std::unique_ptr<VideoFrameSource> source_;
     std::atomic<bool> stop_requested_{false};
 };
 

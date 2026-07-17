@@ -2,7 +2,7 @@
 
 ## Scope
 
-AI 服务器负责 RTSP 拉流、解码、TensorRT 推理、目标跟踪、报警判断和 WebSocket 结果推送。
+AI 服务器负责 `behavior_guard` 图片接入、抽烟/打电话模型适配、时序确认、告警持久化、HTTP API、WebSocket 事件和浏览器后台。
 
 当前 i.MX6ULL 板卡暂不可用时，AI 服务器开发优先使用本地视频文件、USB 摄像头或 RTSP 测试源模拟端侧视频流。
 
@@ -24,6 +24,8 @@ AI 服务器负责 RTSP 拉流、解码、TensorRT 推理、目标跟踪、报�
 - 不负责 Qt UI 展示。
 - 不把实时视频帧通过 WebSocket 发送给客户端。
 - 模型部署文件放入 `deploy/ai_server/models/`。
+- 设备令牌、运行数据库、上传图片和用户模型不得提交 Git。
+- 单帧候选必须经过多次周期观测的时序规则后才能升级为行为告警。
 
 ## Expected Outputs
 
@@ -114,6 +116,22 @@ Status: in progress. Detector interface and main-flow integration are implemente
 
 Status: planned. The MOT17 clip preparation script and runbook commands are available; the large MOT17 dataset and generated MP4 remain local runtime artifacts and must not be committed.
 
+## Shared Still-Image Job Foundation
+
+- `image_job_server` provides authenticated multipart JPEG creation, job query,
+  and protected source-image retrieval endpoints.
+- SQLite `analysis_jobs` persists state and enforces idempotency with the unique
+  `(device_id, request_id)` key.
+- A bounded single worker emits deterministic `behavior_guard` mock candidates
+  until the user-supplied model adapter is connected.
+- Repository and HTTP handler probes cover authentication, real JPEG decoding,
+  idempotent retry, asynchronous completion, query, and image retrieval.
+
+Status: host MVP implemented, including temporal rules, SQLite alarm lifecycle,
+REST queries/acknowledgement, WebSocket notifications, and the browser dashboard.
+Formal migrations, startup recovery, production authentication, and the real
+smoking/phone-call model adapter remain pending.
+
 ## Phase 5: Tracking, alarm, and WebSocket
 
 ### Phase 5A: Detection result message
@@ -123,3 +141,25 @@ Status: planned. The MOT17 clip preparation script and runbook commands are avai
 - Keep real-time video out of WebSocket.
 
 Status: in progress. `DetectionPublisher` builds protocol-compatible detection JSON and is wired into the AI Server main flow. A Boost.Beast WebSocket server listens on `ws://0.0.0.0:9000` and broadcasts detection JSON to connected clients. External WebSocket client validation is next.
+
+### Phase 5B: Tracking boundary
+
+- Assign stable `track_id` values before publishing detections.
+- Use high-confidence detections first and low-confidence detections to recover existing tracks.
+- Keep the tracker replaceable without changing detector, alarm, or WebSocket interfaces.
+
+Status: in progress. A lightweight ByteTrack-style two-stage IoU association
+boundary is integrated and passes a synthetic ID-continuity probe. It is not a
+full ByteTrack implementation; Kalman prediction and Hungarian assignment must
+be supplied by a proven backend before production claims.
+
+### Phase 5C: Minimal ROI intrusion alarm
+
+- Evaluate tracked person anchors against a normalized ROI.
+- Emit once on entry, suppress while inside, tolerate short missed detections,
+  and allow a new event after a confirmed exit and re-entry.
+- Broadcast protocol-compatible alarm JSON without carrying image bytes.
+
+Status: implemented for the minimal rule and validated with synthetic tracks.
+Alarm persistence, snapshots linked to alarm records, cooldown policies, and
+start/ongoing/recovered lifecycle messages remain pending.

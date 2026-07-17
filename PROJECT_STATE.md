@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-Phase 4: i.MX6ULL 端侧采集与推流（板卡到位，已恢复硬件验证）。
+Phase 5: 跟踪、报警和 WebSocket（Phase 4 端侧采集、推流与可靠性部署已完成）。
 
 ## Completed
 
@@ -11,9 +11,9 @@ Phase 4: i.MX6ULL 端侧采集与推流（板卡到位，已恢复硬件验证�
 - 已统一目录规范：源码目录只放 `edge/`、`server/`、`client/`，模型、日志和报警截图统一归入 `deploy/ai_server/`，根目录 `models/` 和 `snapshots/` 不再作为正式目录。
 - 已编写完整架构方案：`ARCHITECTURE.md`。
 - 已明确视频流通过 RTSP 传输，检测结果和报警事件通过 WebSocket 传输。
-- 已明确 i.MX6ULL 只做采集、编码、推流，不做 AI 推理。
+- 已明确 i.MX6ULL 只做采集、调度上传、可选 Qt/推流和设备守护，不做 AI 推理。
 - 已明确 PC AI 服务器负责解码、TensorRT 推理、ByteTrack 跟踪和报警判断。
-- 已明确 Qt 客户端负责 RTSP 播放、检测框叠加、报警管理和历史查询。
+- 已接受 ADR 0006，将生产产品统一为无 Qt 的 `behavior_guard` 抽烟/打电话行为告警系统；旧 Qt、人脸门禁和通用违规审计仅保留为历史实验路径。
 - 已创建英文版 `agent.md` 和 `AGENTS.md`，入口规则控制在 50 行以内，采用渐进式披露。
 - 已将 AI Harness 文档目录统一为 `harness/`。
 - 已创建 CMake 顶层构建骨架和三端子目录占位。
@@ -105,12 +105,69 @@ Phase 4: i.MX6ULL 端侧采集与推流（板卡到位，已恢复硬件验证�
 - 已验证端侧抓拍脚本 shell 语法、CMake `edge_scripts` 打包、直接 dry-run 和部署启动脚本 dry-run；2592x1944 YUYV 预期原始帧大小为 10077696 字节。
 - 已将 `edge_capture_snapshot` 部署到 ATK-IMX6U 并完成 2592x1944 实机抓拍：输出 baseline JPEG 为 1523217 字节，总耗时 6.130 秒；高分辨率采集阶段实际约 4-7 fps，低于请求的 15 fps，但单帧抓拍功能已验证。
 - 已在主机检查 2592x1944 JPEG：画面完整，无错行、撕裂或裁切；平均 RGB 约为 (96, 89, 110)，暗像素约 10.35%，高光像素约 2.25%。当前室内样片存在明显噪声、轻微蓝紫偏色和细节偏软，5MP 数据链路验证通过，最终画质尚需强光照测试卡与镜头对焦复测。
+- 已新增共享摄像头锁：通过原子目录互斥 snapshot/realtime 对 `/dev/video1` 的访问，记录持有者 PID/模式，并支持已退出进程的陈旧锁回收。
+- 已实现 `edge_stream_realtime`：使用已验证的 YUYV 320x240@15 fps、`libx264` ultrafast/zerolatency、400 kb/s、GOP 15、无 B 帧基线向显式 RTSP URL 发布，支持 TCP/UDP、有限时长、PID 文件、TERM/INT 清理和失败重连。
+- 已将 realtime 模式接入 CMake 打包、`start.sh realtime`、`stop.sh` 和端侧双份配置；移除无效的 `rtsp://0.0.0.0:8554/live` 发布默认值，必须通过 `--rtsp-url` 或 `EDGE_RTSP_URL` 显式设置上级服务器。
+- 已验证 realtime 脚本语法、参数校验、正常退出清理、3 次失败尝试上限、snapshot/realtime 锁竞争、PID 停止和 CMake 部署 dry-run。
+- 已新增 ATK-IMX6U 端侧运行手册，覆盖 WSL/board 命令边界、完整部署包复制、MediaMTX、60 秒 RTSP 发布、Qt RTSP probe 拉流、优雅停止和清理。
+- 已完成 ATK-IMX6U 60 秒 RTSP 实机闭环：OV5640 YUYV 320x240@15 fps -> `libx264` H.264 -> MediaMTX `/live` -> Qt RTSP probe；Qt 连续消费 150 帧 RGB24，每帧 230400 字节且 PTS 连续增长。
+- 已确认 MediaMTX 同时建立 H.264 publisher 和 TCP reader 会话，60 秒结束后端侧 PID 文件和摄像头锁自动清理。Docker Desktop 对 1460 字节 RTP 负载自动重分包为较小包，未影响解码。
+- 已对 Windows 入站 TCP 8554 添加仅允许当前板卡 `169.254.219.210` 的防火墙规则；链路本地地址变化后需同步更新规则。
+- 已完成 MediaMTX 断开/恢复实机测试：服务于 16:29:55 停止、16:30:06 重启，端侧 wrapper 在 16:30:12 自动恢复 `/live` H.264 publisher，Qt 随后连续解码 60 帧。
+- 已验证恢复后的无限时长 realtime 进程可由 `stop.sh` 优雅停止；PID 1233 退出后 PID 文件和摄像头锁均清理成功。
+- 已确认 ATK Yocto 镜像实际使用 SysVinit：默认 runlevel 5，具备 `/etc/init.d`、`/etc/rc*.d`、`start-stop-daemon` 和 `update-rc.d`，不存在 systemd/`systemctl`。
+- 已新增 `edge_realtime_supervisor` 和 `deploy/edge_imx6ull/init.d/smart-video-edge-realtime`：SysV 脚本使用 `start-stop-daemon` 管理 supervisor PID，supervisor 重启异常退出的 realtime wrapper，但对配置错误退出码 2 不重启。
+- 已验证 supervisor 异常重启次数上限、TERM 中断等待后正常退出、Shell 语法和 CMake 打包。systemd 单元仅保留为其他镜像的可选模板。
+- 已发现板卡 `/sbin` BusyBox 与 `/usr/sbin` 完整版 `start-stop-daemon` 并存；SysV 服务已固定使用支持 `--status` 和 `--chdir` 的 `/usr/sbin/start-stop-daemon`，实机启动和状态查询通过。
+- realtime wrapper 现记录 FFmpeg 子进程 PID；wrapper 被 `SIGKILL` 后，supervisor 拉起的新 wrapper 会先终止遗留 FFmpeg，再恢复 PID 文件和摄像头锁，避免 `/dev/video1` 被孤立进程持续占用。
+- 已完成 wrapper `SIGKILL` 实机恢复：supervisor PID 保持运行，wrapper 从 1448 恢复为 1467，FFmpeg 从 1459 恢复为 1492，摄像头重新打开并恢复 RTSP 发布。
+- 已通过 `update-rc.d` 注册 runlevel 2-5 的启动链接和 0/1/6 的停止链接；板卡重启后 SysV 服务自动启动并恢复 320x240@15 fps RTSP 推流。
+- 板卡 IPv4LL 地址重启后曾发生变化，已通过 ConnMan 恢复固定板卡地址 `169.254.219.210`；长期部署仍建议主机与板卡使用独立私有静态网段。
+- 已接受 ADR 0004：生产 Qt UI 部署在 i.MX6ULL 板载显示器；后续由单一 V4L2 采集模块把帧分为本地 YUYV/RGB 预览和低分辨率 H.264/RTSP 远程分析两路，AI 结果通过 WebSocket/JSON 回传板载 Qt 叠框。主机 Qt RTSP 播放仅保留为测试路径。
+- AI Server 已接入轻量 ByteTrack 风格两阶段关联边界，为检测结果分配稳定 `track_id`；完整 Kalman/Hungarian ByteTrack 后端仍待替换接入。
+- 已实现最小 ROI 入侵状态机：首次进入触发、区域内抑制、短暂漏检宽限、明确离开后允许重入再报警，并通过合成轨迹探针。
+- `DetectionPublisher` 已支持 detection 和 alarm 两类 WebSocket JSON；检测帧新增可选 `payload.frame.sequence`，消息 envelope sequence 与帧 sequence 分离。
+- Qt 主机开发路径已改为左右双栏：左侧最新视频，右侧按 PTS 匹配的缓存帧和检测框，底部显示视频、AI 与缓存状态。
+- 已实现 3 秒/90 帧有界 `FrameCache`、PTS 优先/共享序列域兜底匹配、320x240 分析坐标到本地显示分辨率映射，并通过 frame alignment probe。
+- 已抽象 `VideoFrameSource`：`HostRtspFrameSource` 可用，`BoardLocalFrameSource` 已建立接口但尚未实现 V4L2；Qt 双栏 offscreen 自测、无 RTSP 安全退出和 client/server 构建均通过。
+- ADR 0005 已被 ADR 0006 取代；`behavior_guard` 是唯一上传 profile，JPEG 使用 Bearer 认证 HTTP multipart，WebSocket 只发送结构化行为结果和告警事件。
+- 已新增 `configs/products/behavior_guard.yaml`，统一端侧周期、上传、时序规则、HTTP/WebSocket 与保留期默认值。
+- 已实现 `client/web/` 浏览器告警控制台并通过 CMake 打包到 `deploy/ai_server/web/`，支持汇总、筛选、告警详情、Bearer 令牌、证据图和确认处理。
+- 已接受 ADR 0007：浏览器首屏通过 MediaMTX WebRTC 播放 `/live`，告警详情加载受保护 JPEG 和最新任务候选，并用 Canvas 按原图坐标绘制抽烟/打电话检测框。
+- 已新增 `client/web/preview.html` 和 `?demo=1` 无依赖演示模式，可在没有服务器、模型和板卡时查看完整实时监控与框选结果界面。
+- 已新增 `docs/dual_product_implementation_plan.md`，按共享平台、Face Access、Compliance Audit、M0-M7 里程碑、测试矩阵、风险和完成标准给出可执行架构计划。
+- 已实现共享图片任务服务端基础：`analysis_jobs` SQLite schema、`(device_id, request_id)` 数据库幂等、JPEG 文件持久化和 `queued -> running -> completed/failed` 状态流转。
+- 已新增独立 `image_job_server`，支持 Bearer 认证的 `POST /api/v1/analysis/jobs`、任务查询和受控 JPEG 读取；限制 8 MiB 编码图片并通过 OpenCV 验证 JPEG 解码和尺寸。
+- 已将单 worker mock pipeline 改为确定性的 `behavior_guard` 候选输出；请求 ID 可生成抽烟/打电话测试候选，结果显式包含 `mock: true`，真实模型可在同一输出边界替换。
+- 已实现抽烟/打电话时序确认规则：默认 3 次窗口内 2 次命中触发，连续 2 次未命中恢复，并按设备、摄像头和行为类型独立维护状态。
+- 已实现 `behavior_observations` 和 `behavior_alarms` SQLite 持久化，覆盖告警开始、持续计数、确认和恢复生命周期。
+- 已实现告警 REST API：汇总、设备列表、筛选列表、详情和确认处理；图片任务 API 保持幂等和受保护证据图读取。
+- 已接入 `behavior_result` 与 `behavior_alarm` WebSocket 广播，浏览器在实时事件后自动刷新并对新告警提示音提醒。
+- `behavior_guard` WebSocket 握手已强制复用 REST Bearer token：原生客户端使用 Authorization header，浏览器使用编码后的 `access_token` 查询参数；鉴权探针覆盖正确令牌、错误令牌和非法编码。
+- 已新增周期抓拍调度脚本 `edge_behavior_capture_scheduler`，支持间隔配置、单次执行和无需摄像头的 dry-run；实际抓拍与开机服务仍待上板验证。
+- 已通过行为规则、SQLite 生命周期、图片任务、HTTP 告警 REST、端边 multipart、离线队列、Shell 和浏览器 JavaScript 探针。
+- 已实现 SQLite `schema_migrations` 版本 1-3 和启动时事务迁移；旧双 profile `analysis_jobs` 自动归档为 `analysis_jobs_legacy_dual_profile`，不删除历史行。
+- 已注册 `devices` 和 `alarm_events`：上传自动更新设备状态，告警开始、确认和恢复均持久化事件历史。
+- REST JSON 已统一为 `version/code/message/data` v1 外壳；告警列表返回 `items/pagination`，详情直接联表返回 `detections/events`。
+- WebSocket 已统一为 `version/event_id/event_type/occurred_at/data`，事件类型使用 `behavior.result`、`alarm.started` 和 `alarm.recovered`。
+- 前端正式模式已接入 v1 数据库 API，并通过共享 `api_contract.js` 校验响应、分页、告警详情和 WebSocket；Node 契约探针通过。
+- 已实现共享端侧 `edge_image_uploader`，不依赖 curl/libcurl，支持 HTTP multipart、Bearer token、连接/读写超时和 200/202/重试/永久失败分类。
+- 已实现原子落盘离线队列：重复 request ID 不重复入队，pending/failed 共用任务数和字节上限，重试次数与下次时间持久化，成功后清理，永久 4xx 移入 failed 保留证据。
+- 已新增 `edge_capture_and_enqueue`、`edge_upload_daemon`、异常重启 supervisor 和 `smart-video-edge-uploader` SysV 模板，形成抓拍入队与低噪声常驻补传边界；配置错误退出码 2 不循环重启。
+- 上传队列探针和 edge/server 跨端兼容探针通过，覆盖失败两次后恢复、request ID 保持、multipart 兼容和响应解析。
+- 已安装正点原子/NXP 出厂 Yocto SDK `4.1.15-2.1.0`，新增 `imx6ull-poky-sdk.cmake`，并使用 GCC 5.3 和配套 sysroot 成功交叉编译正式 uploader。
+- 正式 `edge_image_uploader` 已验证为 ARM ELF32/EABI5/hard-float 动态程序，解释器为 `/lib/ld-linux-armhf.so.3`，最高依赖 `GLIBC_2.4`、`GLIBCXX_3.4.21`，与出厂根文件系统匹配。
 
 ## Not Started
 
-- 尚未实现端侧、服务器和客户端完整真实启动脚本逻辑。
-- 尚未实现 COCO GT 框可视化对比、ByteTrack 跟踪和报警规则。
-- 尚未实现 Qt UI 连接状态栏、WebSocket 自动重连和 RTSP 自动重连。
+- 尚未完成端侧实时流与高分辨率抓拍的统一摄像头 owner 实机实现。
+- 尚未实现 COCO GT 框可视化对比和完整 ByteTrack Kalman/Hungarian 后端；`behavior_guard` 图片告警持久化和生命周期已完成。
+- 尚未实现 Qt WebSocket/RTSP 自动重连；双栏状态栏已有最小视频、AI 和缓存状态。
+- 尚未实现 ADR 0004 的统一采集双分支、ARMv7 Qt 交叉编译、板载显示后端适配和本地预览帧叠框。
+- 端侧认证上传、离线队列和周期调度已完成主机实现及官方 SDK ARM 交叉编译，尚未在板卡验证实际抓拍、服务安装、断网堆积和恢复补传。
+- 浏览器视频与照片框层代码已完成；板卡当前 realtime/snapshot 仍互斥，二者同时运行需要统一 V4L2 采集双分支、短暂停流抓拍或服务器从 RTSP 抽帧，待上板选型验证。
+- 尚未接入用户提供的抽烟/打电话模型；需要确认模型格式、类别索引、输出张量、阈值和预处理，再替换 `MockAnalysisPipeline`。
+- 服务端已支持 schema 版本迁移、中断任务恢复和 WebSocket token 鉴权；生产化仍缺 TLS/反向代理、用户权限和数据保留清理任务。
 
 ## Constraints
 
@@ -119,9 +176,9 @@ Phase 4: i.MX6ULL 端侧采集与推流（板卡到位，已恢复硬件验证�
 - i.MX6ULL 板卡已可用，端侧开发需兼容板载 Linux 4.1.15 和约 512 MB 内存的资源约束。
 - AI Server 优先使用 Docker 容器进行可复用开发环境验证。
 - AI 服务器部署目标是 Ubuntu + NVIDIA GPU + CUDA + TensorRT。
-- Qt 客户端不执行 AI 推理。
+- 生产产品不部署 Qt；浏览器前端不执行 AI 推理，历史 Qt/RTSP 代码只作为实验和回归资产保留。
 - 部署产物必须放入 `deploy/` 对应子目录，不与源码模块混放。
 
 ## Next Recommended Step
 
-继续 Phase 4 高分辨率画质标定：在日光或强照明下对准 1-2 米距离的印刷文字/测试卡，检查并必要时调整镜头对焦；画质通过后再验证完整部署包的 `start.sh snapshot` 路径。
+下一步分两条：拿到模型后实现 `BehaviorModelAdapter` 并用真实样本校准抽烟/打电话阈值；拿到板卡后部署 uploader 和周期调度器，验收实际抓拍、断网队列及恢复补传。其余主机侧 MVP 已完成。

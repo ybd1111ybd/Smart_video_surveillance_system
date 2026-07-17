@@ -1,7 +1,64 @@
-# AI Server RTSP + TensorRT + WebSocket Runbook
+# AI Server Behavior Guard Runbook
 
 This runbook assumes the AI server binary and TensorRT engine were built for the
 project TensorRT 8 Docker image.
+
+## Shared Image Job API
+
+Build and verify the server-side still-image foundation:
+
+```bash
+cmake -S . -B build/server -DBUILD_SERVER=ON
+cmake --build build/server -j2 --target \
+  image_job_server ai_server_image_job_probe ai_server_behavior_probe \
+  ai_server_image_job_http_probe ai_server_edge_upload_compatibility_probe
+
+deploy/ai_server/bin/ai_server_image_job_probe
+deploy/ai_server/bin/ai_server_behavior_probe
+deploy/ai_server/bin/ai_server_image_job_http_probe
+```
+
+Start the development HTTP service:
+
+```bash
+export SVSS_DEVICE_TOKEN='replace-with-a-local-secret'
+
+deploy/ai_server/bin/image_job_server \
+  0.0.0.0 \
+  8080 \
+  deploy/ai_server/data/svss.db \
+  deploy/ai_server/data/images
+```
+
+Upload a real JPEG:
+
+```bash
+curl -i -X POST http://127.0.0.1:8080/api/v1/analysis/jobs \
+  -H "Authorization: Bearer $SVSS_DEVICE_TOKEN" \
+  -F image=@/path/to/capture.jpg\;type=image/jpeg \
+  -F request_id=mock-smoking-device-01-capture-0001 \
+  -F device_id=device-01 \
+  -F camera_id=1 \
+  -F profile=behavior_guard \
+  -F 'captured_at=2026-07-11 12:00:00.000' \
+  -F trigger=periodic
+```
+
+Repeat the same command to verify idempotency. The first response is `202` with
+`created: true`; the retry is `200` with `created: false` and the same `job_id`.
+Query the returned ID:
+
+```bash
+curl -H "Authorization: Bearer $SVSS_DEVICE_TOKEN" \
+  http://127.0.0.1:8080/api/v1/analysis/jobs/1
+```
+
+Open `http://127.0.0.1:8080/`, enter the same token, and upload a second request
+whose ID contains `mock-smoking` to trigger the default two-hit temporal rule.
+
+The current worker is intentionally a mock. It marks the task completed and
+sets `mock: true`; it does not run the user smoking/phone-call model yet. Runtime databases,
+tokens, and uploaded images under `deploy/ai_server/data/` are ignored by Git.
 
 Important:
 
@@ -28,8 +85,16 @@ Run on the host:
 ```bash
 cd ~/Smart_video_surveillance_system
 
-docker run -d --name svss-mediamtx -p 8554:8554 bluenviron/mediamtx:latest
+docker run -d --name svss-mediamtx \
+  -p 8554:8554 \
+  -p 8889:8889 \
+  -p 8189:8189/udp \
+  bluenviron/mediamtx:latest
 ```
+
+The dashboard embeds the MediaMTX WebRTC player at
+`http://127.0.0.1:8889/live`. Open the dashboard preview without services at
+`client/web/preview.html`, or the running dashboard at `http://127.0.0.1:8080/`.
 
 ## Terminal 2: Push Synthetic RTSP Stream
 

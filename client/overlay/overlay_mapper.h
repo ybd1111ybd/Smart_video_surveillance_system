@@ -32,4 +32,9 @@ OverlayRect computeVideoPlacement(OverlaySize frame_size, OverlaySize viewport_s
 std::vector<OverlayItem> buildOverlayItems(const DetectionMessage& message,
                                            OverlaySize viewport_size);
 
+std::vector<OverlayItem> buildOverlayItemsForDisplay(
+    const DetectionMessage& message,
+    OverlaySize display_frame_size,
+    OverlaySize viewport_size);
+
 }  // namespace svss::client

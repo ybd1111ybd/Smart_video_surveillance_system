@@ -34,7 +34,18 @@ The edge uses two mutually exclusive camera modes:
   requiring an H.264 hardware encoder.
 - Optional live monitoring remains available at reduced resolution.
 - Snapshot latency is measured in seconds and briefly interrupts live mode.
-- The edge needs a camera-mode coordinator before both modes run in one
-  long-lived service.
+- An atomic directory lock coordinates camera ownership between snapshot and
+  realtime processes and recovers locks left by exited owners.
 - Snapshot retention and upload failure handling must be completed before a
   periodic timer is enabled.
+
+## Implementation Status
+
+- Snapshot capture is validated on the ATK-IMX6U at 2592x1944.
+- Realtime publishing, graceful stop, and reconnect behavior are implemented
+  and locally validated.
+- On-board MediaMTX publish/pull is validated for 60 seconds with 150 frames
+  decoded by the Qt RTSP probe.
+- MediaMTX disconnect/recovery is validated: the edge wrapper restored the
+  publisher automatically, Qt decoded 60 frames afterward, and graceful stop
+  removed the PID file and camera lock.

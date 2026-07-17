@@ -1,6 +1,8 @@
 client:
   window_title: "Smart Video Surveillance"
-  layout_mode: "single"
+  layout_mode: "dual"
+  frame_cache_ms: 3000
+  frame_cache_max_frames: 90
 
 server:
   websocket_url: "ws://127.0.0.1:9000"
@@ -18,4 +20,3 @@ database:
 logging:
   level: "info"
   file: "logs/client.log"
-

@@ -1,0 +1,19 @@
+[Unit]
+Description=Smart Video Edge Realtime RTSP Publisher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/smart_video/edge
+EnvironmentFile=/opt/smart_video/edge/config/edge-realtime.env
+ExecStart=/opt/smart_video/edge/scripts/start.sh realtime
+ExecStop=/opt/smart_video/edge/scripts/stop.sh
+Restart=on-failure
+RestartSec=3
+RestartPreventExitStatus=2
+TimeoutStopSec=15
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

@@ -25,6 +25,7 @@ struct FrameInfo {
     int width = 0;
     int height = 0;
     std::int64_t pts_ms = 0;
+    std::int64_t sequence = 0;
 };
 
 struct DetectionMessage {

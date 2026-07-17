@@ -6,6 +6,8 @@
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 
+#include "websocket/websocket_auth.h"
+
 namespace svss {
 
 namespace beast = boost::beast;
@@ -16,17 +18,36 @@ using tcp = net::ip::tcp;
 
 class WebSocketSession {
 public:
-    explicit WebSocketSession(tcp::socket socket)
-        : socket_(std::move(socket)), ws_(socket_) {}
+    WebSocketSession(tcp::socket socket, std::string auth_token)
+        : socket_(std::move(socket)), ws_(socket_), auth_token_(std::move(auth_token)) {}
 
     bool accept() {
         beast::error_code ec;
+        beast::flat_buffer buffer;
+        http::request<http::string_body> request;
+        http::read(socket_, buffer, request, ec);
+        if (ec) {
+            closed_ = true;
+            return false;
+        }
+        const auto authorization = request[http::field::authorization].to_string();
+        if (!websocketRequestAuthorized(request.target().to_string(), authorization, auth_token_)) {
+            http::response<http::string_body> response{http::status::unauthorized, request.version()};
+            response.set(http::field::server, "svss-ai-server");
+            response.set(http::field::content_type, "application/json");
+            response.body() = "{\"version\":\"1.0\",\"code\":\"unauthorized\","
+                              "\"message\":\"invalid WebSocket token\",\"data\":null}";
+            response.prepare_payload();
+            http::write(socket_, response, ec);
+            closed_ = true;
+            return false;
+        }
         ws_.set_option(websocket::stream_base::timeout::suggested(beast::role_type::server));
         ws_.set_option(websocket::stream_base::decorator(
             [](websocket::response_type& response) {
                 response.set(http::field::server, "svss-ai-server");
             }));
-        ws_.accept(ec);
+        ws_.accept(request, ec);
         if (ec) {
             std::cerr << "WebSocket accept failed: " << ec.message() << '\n';
             closed_ = true;
@@ -69,10 +90,11 @@ private:
     websocket::stream<tcp::socket&> ws_;
     std::mutex write_mutex_;
     std::atomic_bool closed_{false};
+    std::string auth_token_;
 };
 
-WebSocketServer::WebSocketServer(std::string host, unsigned short port)
-    : host_(std::move(host)), port_(port) {}
+WebSocketServer::WebSocketServer(std::string host, unsigned short port, std::string auth_token)
+    : host_(std::move(host)), port_(port), auth_token_(std::move(auth_token)) {}
 
 WebSocketServer::~WebSocketServer() {
     stop();
@@ -148,7 +170,7 @@ void WebSocketServer::run() {
                 continue;
             }
 
-            auto session = std::make_shared<WebSocketSession>(std::move(socket));
+            auto session = std::make_shared<WebSocketSession>(std::move(socket), auth_token_);
             if (!session->accept()) {
                 continue;
             }

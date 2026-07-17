@@ -1,0 +1,41 @@
+#!/bin/sh
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+NAME=smart-video-edge-capture
+BASE_DIR=/opt/smart_video/edge
+DAEMON="${BASE_DIR}/bin/edge_behavior_capture_scheduler"
+PID_FILE=/var/run/${NAME}.pid
+LOG_FILE="${BASE_DIR}/logs/edge-capture-scheduler.log"
+START_STOP_DAEMON=/usr/sbin/start-stop-daemon
+
+start_service() {
+    echo -n "Starting ${NAME}: "
+    mkdir -p "$(dirname -- "$LOG_FILE")"
+    if "$START_STOP_DAEMON" --status --quiet --pidfile "$PID_FILE"; then echo "already running."; return 0; fi
+    rm -f "$PID_FILE"
+    if "$START_STOP_DAEMON" --start --quiet --background --make-pidfile \
+        --pidfile "$PID_FILE" --startas /bin/sh --chdir "$BASE_DIR" -- \
+        -c "exec '$DAEMON' >>'$LOG_FILE' 2>&1"; then
+        sleep 1
+        "$START_STOP_DAEMON" --status --quiet --pidfile "$PID_FILE" && { echo "started."; return 0; }
+    fi
+    rm -f "$PID_FILE"; echo "failed; inspect ${LOG_FILE}."; return 1
+}
+
+stop_service() {
+    echo -n "Stopping ${NAME}: "
+    "$START_STOP_DAEMON" --stop --quiet --oknodo --pidfile "$PID_FILE" \
+        --retry TERM/15/KILL/5 --remove-pidfile && { echo "stopped."; return 0; }
+    echo "failed."; return 1
+}
+
+case "${1:-}" in
+    start) start_service ;;
+    stop) stop_service ;;
+    restart|force-reload) stop_service; sleep 1; start_service ;;
+    status)
+        "$START_STOP_DAEMON" --status --quiet --pidfile "$PID_FILE" &&
+            { echo "${NAME} is running (pid=$(cat "$PID_FILE"))."; exit 0; }
+        echo "${NAME} is not running."; exit 3 ;;
+    *) echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2; exit 1 ;;
+esac

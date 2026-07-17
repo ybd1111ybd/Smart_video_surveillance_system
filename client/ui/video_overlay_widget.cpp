@@ -72,7 +72,7 @@ void drawPlaceholderFrame(QPainter& painter, const QRectF& video_rect) {
 }  // namespace
 
 VideoOverlayWidget::VideoOverlayWidget(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(640, 360);
+    setMinimumSize(240, 180);
     setAutoFillBackground(false);
 }
 

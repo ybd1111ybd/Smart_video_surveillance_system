@@ -10,7 +10,7 @@
 基于 i.MX6ULL + TensorRT + Qt 的智能视频监控系统：端侧负责视频采集和 RTSP 推流，AI 服务器完成 FFmpeg 解码、YOLOv8 TensorRT 推理、检测结果发布，Qt 客户端完成 RTSP 播放、检测框叠加和报警展示。
 ```
 
-当前 ATK-IMX6U 板卡已接入，已验证 OV5640 V4L2 采集、2592x1944 YUYV 单帧转 JPEG，并完成 320x240@15 fps `libx264` 实时性基线测试。服务端和客户端仍保留 MediaMTX + FFmpeg RTSP 仿真源，用于无板卡回归测试。
+当前 ATK-IMX6U 板卡已接入，已验证 OV5640 V4L2 采集、2592x1944 YUYV 单帧转 JPEG，并完成 320x240@15 fps `libx264` -> MediaMTX -> Qt RTSP probe 的 60 秒真机闭环。端侧已加入固定网络配置、SysVinit 开机启动、进程看门狗、FFmpeg 残留回收和 RTSP 断线恢复。服务端和客户端仍保留 MediaMTX + FFmpeg RTSP 仿真源，用于无板卡回归测试。
 
 ## 2. 为什么这样设计
 
@@ -44,7 +44,7 @@ docs/                    简历复盘、说明类文档
 
 | 模块 | 主要职责 | 当前进展 |
 | --- | --- | --- |
-| `edge/` | V4L2 采集、H.264 编码、RTSP/RTP 推流、看门狗 | 已验证 OV5640 真机采集和 5MP JPEG 抓拍，已确定可选低分辨率 H.264 软编码基线 |
+| `edge/` | V4L2 采集、H.264 编码、RTSP/RTP 推流、看门狗 | 已验证 OV5640 真机采集、5MP JPEG 抓拍、实时推流、SysVinit 自启动和异常恢复 |
 | `server/decoder/` | FFmpeg 打开 RTSP、解封装、H.264 解码、BGR24 转换 | 已实现并通过 RTSP 仿真源验证 |
 | `server/stream/` | 解码线程、帧生产、队列投递 | 已实现 `StreamWorker` |
 | `server/common/` | 视频帧结构和有界阻塞队列 | 已接入生产者/消费者链路 |
@@ -165,6 +165,29 @@ Qt 客户端同时做两件事：
 
 UI 线程不能被 RTSP 解码阻塞，所以当前通过 `VideoFrameWorker` 在 `QThread` 中读取 RTSP 帧，再用 Qt queued signal 把 `QImage` 送回主线程绘制。
 
+### 4.5 端侧可靠性与部署链路
+
+端侧不是只执行一条 FFmpeg 命令，而是按下面的进程层级运行：
+
+```text
+SysVinit
+  -> smart-video-edge-realtime init script
+  -> edge_realtime_supervisor
+  -> edge_stream_realtime
+  -> FFmpeg: OV5640 capture + libx264 encode + RTSP publish
+```
+
+本阶段完成了六项可靠性工作：
+
+1. **固定板卡 IP**：板卡原先使用 IPv4LL 自动地址，重启后曾从 `169.254.219.210` 变化为 `169.254.82.33`，导致 SSH 地址和 Windows 防火墙白名单失效。通过 ConnMan 将板卡恢复为固定地址，使部署入口和仅允许板卡访问 TCP 8554 的防火墙规则保持一致。长期部署时可进一步把主机和板卡迁移到独立的私有静态网段。
+2. **SysV 开机自启动**：目标 Yocto 镜像没有 systemd，因此实现 `/etc/init.d/smart-video-edge-realtime`，使用 `update-rc.d` 生成 runlevel 2-5 的 `S20` 启动链接和 0/1/6 的 `K20` 停止链接。板卡还同时存在两个 `start-stop-daemon`，脚本显式调用支持 `--status`、`--chdir` 和 PID 文件管理的 `/usr/sbin/start-stop-daemon`，避开功能受限的 BusyBox 版本。重启后服务自动启动并恢复 RTSP 发布。
+3. **进程看门狗**：`edge_realtime_supervisor` 持续等待 realtime wrapper；wrapper 异常退出时延时重启，对配置错误退出码 2 停止重试，避免错误配置形成无限拉起循环。实测强制结束 wrapper 后，supervisor 本身保持运行并创建新 wrapper。
+4. **FFmpeg 遗留进程回收**：`SIGKILL` 不会执行 shell 的退出清理，wrapper 被强杀后可能遗留 FFmpeg 并继续占用 `/dev/video1`。项目为 FFmpeg 增加独立 PID 文件；新 wrapper 启动时先终止残留 FFmpeg，再回收陈旧 wrapper PID 和摄像头锁。实测 wrapper `1448 -> 1467`、FFmpeg `1459 -> 1492`，摄像头和推流恢复正常。
+5. **RTSP 自动恢复**：realtime wrapper 对 FFmpeg 发布失败执行定时重试。实测停止并重启 MediaMTX 后，原有端侧进程自动重新发布 `/live`，不需要人工重启板卡或服务。
+6. **Qt 解码链路**：Qt RTSP probe 通过 FFmpeg 拉取 MediaMTX 的 H.264 流并转换为 RGB24。实测连续消费 150 帧 320x240 图像，每帧 `320 * 240 * 3 = 230400` 字节，PTS 持续递增；MediaMTX 恢复后再次连续解码 60 帧。
+
+这部分工作的核心价值是把“手工运行时能够推流”提升为“板卡启动后自动运行、进程或网络异常后能够自行恢复、客户端可以持续解码”的可部署端侧链路。
+
 ## 5. 当前效果
 
 目前已经打通和验证的效果包括：
@@ -183,6 +206,10 @@ UI 线程不能被 RTSP 解码阻塞，所以当前通过 `VideoFrameWorker` 在
 - RTSP 拉帧已移入 Qt 后台线程，避免阻塞 UI 主线程。
 - ATK-IMX6U 已完成 OV5640 YUYV 真机采集，2592x1944 抓拍可在板上转换为约 1.5 MB JPEG，整体耗时约 6.13 秒。
 - 当前系统镜像无 H.264 硬件编码器；`libx264` 下 640x480@30 fps 无法实时，320x240@15 fps 可达到 `1.02x` 且无复制/丢帧。
+- 板卡已向 MediaMTX 连续发布 60 秒 H.264，Qt RTSP probe 完整解码 150 帧 320x240 RGB24，结束后 PID 和摄像头锁自动清理。
+- MediaMTX 停止并恢复后，端侧 wrapper 可自动恢复 RTSP publisher，Qt 再次连续解码 60 帧。
+- 已完成 SysVinit 服务安装和 `update-rc.d` 注册，板卡重启后服务自动启动并恢复实时推流。
+- wrapper 被 `SIGKILL` 后，supervisor 自动重启 wrapper，并终止残留 FFmpeg、回收 PID 文件和摄像头锁。
 
 可以用一句话描述演示效果：
 
@@ -192,17 +219,24 @@ UI 线程不能被 RTSP 解码阻塞，所以当前通过 `VideoFrameWorker` 在
 
 ## 6. 简历写法参考
 
-可以写成 4 条左右，突出工程链路和关键技术：
+以下版本可以直接放入简历，建议保留 4-5 条：
 
 - 设计并实现基于 i.MX6ULL + AI Server + Qt Client 的智能视频监控系统，采用 RTSP/H.264 传输视频、WebSocket/JSON 传输检测和报警结果，实现视频流与结构化结果解耦。
+- 基于 V4L2 和 FFmpeg 完成 OV5640 采集与 `libx264` 低延迟推流，在无可用硬件编码器的约束下确定 320x240@15 fps、约 400 kb/s 的实时基线；实现 SysVinit 开机启动、进程看门狗、RTSP 断线重试及 FFmpeg 残留进程/PID/摄像头锁回收。
 - 在 AI Server 中基于 FFmpeg 实现 RTSP 拉流、H.264 解码、BGR24 转换和有界帧队列，完成 1280x720/25fps RTSP 仿真流连续解码验证。
 - 接入 YOLOv8n TensorRT FP16 推理链路，实现 letterbox 预处理、CUDA 推理调用、YOLOv8 输出解析、坐标反变换和 NMS，并支持检测框快照保存。
 - 基于 Boost.Beast 实现 WebSocket detection JSON 广播；在 Qt 客户端实现 detection 协议解析、RTSP 帧显示、检测框坐标映射和 QThread 后台拉流，完成视频播放与检测框叠加链路。
 
+端侧可靠性成果可以单独写成一条：
+
+```text
+完成 i.MX6ULL 端侧工程化部署：基于 SysVinit 和 supervisor 实现开机自启动及异常拉起，通过 FFmpeg 子进程 PID 跟踪解决 wrapper 强杀后的摄像头占用问题；验证 MediaMTX 断开恢复、wrapper SIGKILL 恢复以及 Qt 连续解码 150 帧的真机闭环。
+```
+
 如果需要更偏“项目成果”的版本：
 
 ```text
-完成从 RTSP 视频输入、AI 解码推理、WebSocket 检测结果发布到 Qt 客户端播放叠框的端到端原型；验证了 Docker TensorRT 环境下 AI Server 运行和宿主机客户端接收 detection JSON 的闭环。
+完成 i.MX6ULL 采集推流、AI Server 解码推理、WebSocket 检测结果发布到 Qt 客户端播放叠框的端到端原型；真机验证 320x240@15 fps H.264 推流、SysVinit 自启动与异常恢复，并完成 Docker TensorRT 和 Qt 解码闭环。
 ```
 
 ## 7. 面试需要重点掌握的问题
@@ -262,22 +296,25 @@ UI 线程不能被 RTSP 解码阻塞，所以当前通过 `VideoFrameWorker` 在
 - TensorRT engine 为什么和 TensorRT/CUDA 版本有关？
 - 如何验证端到端链路？
 - 没有 i.MX6ULL 板卡时如何推进开发？
+- 为什么板卡使用 SysVinit 而不是 systemd？
+- wrapper 被 `SIGKILL` 后为什么还要单独处理 FFmpeg？
+- MediaMTX 断开后端侧如何恢复推流？
 
-重点回答：Docker 固化 TensorRT、CUDA、FFmpeg、OpenCV 等依赖；engine 通常与 TensorRT 版本和 GPU 架构绑定；没有板卡时用 MediaMTX + FFmpeg 仿真 RTSP 源先打通服务器和客户端。
+重点回答：Docker 固化 TensorRT、CUDA、FFmpeg、OpenCV 等依赖；engine 通常与 TensorRT 版本和 GPU 架构绑定；没有板卡时用 MediaMTX + FFmpeg 仿真 RTSP 源先打通服务器和客户端。目标 Yocto 镜像实际采用 SysVinit，因此按运行环境实现 init 脚本；`SIGKILL` 无法触发 wrapper 的 trap，需要记录 FFmpeg 子进程 PID 并由新 wrapper 回收；RTSP 发布失败由 wrapper 定时重试，看门狗只负责 wrapper 进程级恢复。
 
 ## 8. 当前不足和后续优化
 
 项目目前是一个端到端原型，仍有一些需要继续补齐的工程点：
 
-- i.MX6ULL 真机采集和抓拍已验证，但可选 H.264 实时模式尚未接入 RTSP 传输和长时稳定性测试。
+- i.MX6ULL 真机采集、抓拍、60 秒 MediaMTX/Qt 拉流、MediaMTX 断开恢复、SysVinit 自启动和 wrapper 强杀恢复均已验证，但尚待数小时级稳定性与资源占用测试。
 - ByteTrack 跟踪、ROI 报警规则和报警状态流转尚未完整实现。
 - Qt 客户端还需要完善 WebSocket/RTSP 自动重连、连接状态栏和错误提示。
-- 端侧已有 oneshot 抓拍启动脚本和 systemd 模板，实时模式、看门狗以及三端完整部署流程仍需要工程化。
+- 端侧 snapshot/realtime、SysVinit supervisor、异常恢复和开机启动已经完成；后续需把主机与板卡迁移到独立私有静态网段，并补齐三端统一部署流程。
 - 多路摄像头下的推理线程池、性能统计、队列策略和 GPU 资源调度还需要进一步设计。
 - 检测精度还需要用真实场景数据集和 COCO GT 框做对比验证。
 - 报警历史查询、截图同步和本地 SQLite UI 尚未完整落地。
 
-这些不足在面试中不需要回避。更好的说法是：当前项目已经打通视频输入、AI 推理、结果推送和客户端叠框的主链路，并完成端侧真机采集与高分辨率抓拍验证；后续重点是 RTSP 真机传输、报警闭环和稳定性工程化。
+这些不足在面试中不需要回避。更好的说法是：当前项目已经打通端侧真机采集推流、AI 推理、结果推送和客户端解码叠框主链路，并完成端侧自启动与异常恢复；后续重点是跟踪报警、客户端重连、长期稳定性和多路扩展。
 
 ## 9. 推荐讲解顺序
 
@@ -286,6 +323,7 @@ UI 线程不能被 RTSP 解码阻塞，所以当前通过 `VideoFrameWorker` 在
 1. 先讲业务目标：做一个端侧采集、服务器 AI 分析、客户端可视化的监控系统。
 2. 讲架构取舍：i.MX6ULL 不跑 AI，视频和检测结果分离传输。
 3. 讲主链路：RTSP 输入 -> FFmpeg 解码 -> TensorRT 推理 -> WebSocket 推送 -> Qt 播放叠框。
-4. 讲你具体做的模块：服务端解码队列、YOLO/TensorRT、WebSocket 协议、Qt overlay 映射。
-5. 讲验证结果：OV5640 真机抓拍、H.264 软编码基线、RTSP 仿真源、1280x720 解码、TensorRT Docker、WebSocket 接收、Qt UI 叠框。
-6. 讲后续优化：真机 RTSP 传输、跟踪报警、重连、性能和多路扩展。
+4. 讲端侧工程化：固定网络、SysVinit、自启动、看门狗、FFmpeg 残留回收和 RTSP 重连。
+5. 讲你具体做的模块：服务端解码队列、YOLO/TensorRT、WebSocket 协议、Qt overlay 映射。
+6. 讲验证结果：OV5640 抓拍、15 fps 真机推流、wrapper 强杀恢复、Qt 150 帧解码、TensorRT Docker、WebSocket 接收和 Qt UI 叠框。
+7. 讲后续优化：跟踪报警、客户端重连、长期稳定性、固定私有网段和多路扩展。

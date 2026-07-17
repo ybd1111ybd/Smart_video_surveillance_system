@@ -19,9 +19,9 @@ struct VideoFrame {
     int width = 0;
     int height = 0;
     int64_t pts_ms = 0;
+    int64_t sequence = 0;
     PixelFormat pixel_format = PixelFormat::Unknown;
     std::vector<std::uint8_t> data;
 };
 
 }  // namespace svss
-

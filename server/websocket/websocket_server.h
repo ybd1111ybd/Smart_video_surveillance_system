@@ -12,7 +12,7 @@ class WebSocketSession;
 
 class WebSocketServer {
 public:
-    WebSocketServer(std::string host, unsigned short port);
+    WebSocketServer(std::string host, unsigned short port, std::string auth_token = {});
     ~WebSocketServer();
 
     WebSocketServer(const WebSocketServer&) = delete;
@@ -30,6 +30,7 @@ private:
 
     std::string host_;
     unsigned short port_ = 9000;
+    std::string auth_token_;
     bool running_ = false;
     mutable std::mutex mutex_;
     std::thread thread_;

@@ -81,12 +81,35 @@ set_target_properties(qt_client_overlay_probe PROPERTIES
 
 add_executable(qt_client_ui_probe
     ui/ui_probe.cpp
+    ui/frame_cache.cpp
     ui/video_overlay_widget.cpp
     ui/video_frame_worker.cpp
     net/detection_ws_client.cpp
     video/rtsp_frame_reader.cpp
+    video/video_frame_source.cpp
     overlay/overlay_mapper.cpp
     protocol/detection_message.cpp
+)
+
+add_executable(qt_client_frame_alignment_probe
+    ui/frame_alignment_probe.cpp
+    ui/frame_cache.cpp
+    overlay/overlay_mapper.cpp
+    protocol/detection_message.cpp
+)
+
+target_include_directories(qt_client_frame_alignment_probe
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(qt_client_frame_alignment_probe
+    PRIVATE
+        Qt5::Widgets
+)
+
+set_target_properties(qt_client_frame_alignment_probe PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${PROJECT_DEPLOY_DIR}/qt_client/bin"
 )
 
 target_include_directories(qt_client_ui_probe

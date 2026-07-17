@@ -2,7 +2,7 @@
 
 ## Scope
 
-端侧只负责视频采集、编码、推流和设备守护，不执行 AI 推理。
+端侧负责 `behavior_guard` 周期照片采集、认证上传、离线队列和设备守护，不执行 AI 推理，也不部署生产 Qt。
 
 目标端侧设备为 ATK-IMX6U（i.MX6ULL），摄像头为 OV5640。板卡已可用，当前正在验证真实采集、编码和推流链路。
 
@@ -22,6 +22,8 @@
 - 不依赖 CUDA、TensorRT、OpenCV DNN。
 - 不保存报警数据库。
 - 不通过 WebSocket 发送检测结果。
+- JPEG 通过 HTTP multipart 上传，不放入 WebSocket。
+- 唯一上传 profile 为 `behavior_guard`。
 
 ## Expected Outputs
 
@@ -49,11 +51,22 @@
 - Local validation: shell syntax, CMake packaging, direct dry-run, and deploy-launcher dry-run pass; expected 2592x1944 YUYV size is 10077696 bytes.
 - Board validation: one 2592x1944 capture produced a 1523217-byte baseline JPEG in 6.130 seconds; high-resolution capture ran at about 4-7 fps despite the 15 fps request.
 - Host inspection: the 2592x1944 frame has no tearing, row corruption, or cropping, but the indoor sample is noisy, slightly blue-purple, and soft; useful 5MP detail still needs a well-lit text-chart and focus test.
+- Camera coordination: snapshot and realtime modes share an atomic directory lock with owner PID/mode metadata and stale-lock recovery.
+- Realtime implementation: `edge_stream_realtime` publishes the validated 320x240@15 fps H.264 baseline to an explicit upstream RTSP URL with PID cleanup, TERM/INT handling, TCP/UDP selection, finite-duration tests, and reconnect retries.
+- Deploy integration: `start.sh realtime` and `stop.sh` are packaged; the RTSP URL has no unsafe default and must come from `--rtsp-url` or `EDGE_RTSP_URL`.
+- Local validation: syntax, argument rejection, normal cleanup, bounded retries, lock contention, PID stop, CMake packaging, and deploy dry-runs pass.
+- End-to-end validation: the board published H.264 to MediaMTX for 60 seconds; the Qt RTSP probe consumed 150 consecutive 320x240 RGB24 frames (230400 bytes each), and runtime PID/lock cleanup passed.
+- Recovery validation: stopping and restarting MediaMTX caused the existing wrapper to restore the H.264 publisher automatically; the Qt probe then decoded 60 frames, and `stop.sh` cleaned the PID file and camera lock.
+- Init system: the ATK Yocto image uses SysVinit runlevel 5 with `start-stop-daemon` and `update-rc.d`; it has no systemd.
+- SysV implementation: `edge_realtime_supervisor` restarts abnormal wrapper exits but not configuration exit code 2, and `/etc/init.d/smart-video-edge-realtime` manages the supervisor PID and lifecycle.
 - Host link: WSL2 direct Ethernet and SSH verified; current link-local addresses are dynamic and are not deployment defaults.
+- Shared uploader: host implementation provides raw HTTP multipart without runtime curl/libcurl, Bearer token, persistent bounded queue, exponential retry, permanent-failure isolation, and `enqueue/drain/run` commands.
+- Capture integration: `edge_capture_and_enqueue` captures a JPEG, preserves one request ID in queue metadata, and removes only the temporary staging copy after atomic enqueue.
+- Upload supervision: `edge_upload_daemon` and `smart-video-edge-uploader` provide continuous SysV-managed drain using root-owned `edge-upload.env`.
+- Cross-build status: the official ATK/NXP Poky 4.1.15-2.1.0 SDK is installed and the GCC 5.3 ARMv7 hard-float uploader build passes. Board execution and recovery validation remain pending.
+- Periodic scheduler: `edge_behavior_capture_scheduler` supports configurable interval, one-shot operation, and host dry-run; board service installation remains pending.
 
 ## Hardware Validation Queue
 
-- Well-lit 1-2 meter printed-text/test-chart capture and lens-focus validation.
-- Full deploy-package `start.sh snapshot` validation on the board.
-- Optional real-time mode 60-second stability run and RTSP transport integration.
-- systemd startup and watchdog integration.
+- On-board SysV start/pull, wrapper SIGKILL restart, stop, stale-state recovery, and `update-rc.d` registration validation.
+- Deploy the official-SDK `edge_image_uploader`, verify its loader on the board, then validate server-offline queue persistence and automatic drain after recovery.

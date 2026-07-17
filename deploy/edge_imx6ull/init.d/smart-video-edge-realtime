@@ -1,0 +1,89 @@
+#!/bin/sh
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+NAME=smart-video-edge-realtime
+BASE_DIR=/opt/smart_video/edge
+SUPERVISOR="${BASE_DIR}/bin/edge_realtime_supervisor"
+PID_FILE=/var/run/${NAME}.pid
+LOG_FILE="${BASE_DIR}/logs/edge-supervisor.log"
+START_STOP_DAEMON=/usr/sbin/start-stop-daemon
+
+if [ ! -x "$START_STOP_DAEMON" ]; then
+    echo "Required command not found: $START_STOP_DAEMON" >&2
+    exit 1
+fi
+
+start_service() {
+    echo -n "Starting ${NAME}: "
+
+    if "$START_STOP_DAEMON" --status --quiet --pidfile "$PID_FILE"; then
+        echo "already running."
+        return 0
+    fi
+
+    rm -f "$PID_FILE"
+    if ! "$START_STOP_DAEMON" --start --quiet \
+        --background --make-pidfile \
+        --pidfile "$PID_FILE" \
+        --startas "$SUPERVISOR" \
+        --chdir "$BASE_DIR" --; then
+        echo "failed."
+        return 1
+    fi
+
+    sleep 1
+    if "$START_STOP_DAEMON" --status --quiet --pidfile "$PID_FILE"; then
+        echo "started."
+        return 0
+    fi
+
+    rm -f "$PID_FILE"
+    echo "failed; inspect ${LOG_FILE}."
+    return 1
+}
+
+stop_service() {
+    echo -n "Stopping ${NAME}: "
+    if "$START_STOP_DAEMON" --stop --quiet --oknodo \
+        --pidfile "$PID_FILE" \
+        --retry TERM/15/KILL/5 \
+        --remove-pidfile; then
+        echo "stopped."
+        return 0
+    fi
+
+    echo "failed."
+    return 1
+}
+
+status_service() {
+    if "$START_STOP_DAEMON" --status --quiet --pidfile "$PID_FILE"; then
+        PID="$(cat "$PID_FILE")"
+        echo "${NAME} is running (pid=${PID})."
+        return 0
+    fi
+
+    echo "${NAME} is not running."
+    return 3
+}
+
+case "${1:-}" in
+    start)
+        start_service
+        ;;
+    stop)
+        stop_service
+        ;;
+    restart|force-reload)
+        stop_service
+        sleep 1
+        start_service
+        ;;
+    status)
+        status_service
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2
+        exit 1
+        ;;
+esac

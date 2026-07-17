@@ -1,8 +1,8 @@
 #pragma once
 
-#include <cstdint>
 #include <string>
-#include <vector>
+
+#include "video/video_frame.h"
 
 struct AVCodecContext;
 struct AVFormatContext;
@@ -10,13 +10,6 @@ struct AVFrame;
 struct SwsContext;
 
 namespace svss::client {
-
-struct RgbVideoFrame {
-    int width = 0;
-    int height = 0;
-    std::int64_t pts_ms = 0;
-    std::vector<std::uint8_t> rgb24;
-};
 
 class RtspFrameReader {
 public:

@@ -91,7 +91,7 @@
 
 ## Phase 4: i.MX6ULL 端侧采集与推流
 
-状态：进行中
+状态：已完成
 
 目标：
 
@@ -117,12 +117,18 @@
 - 已验证 shell 语法、CMake 打包以及两条 snapshot dry-run 路径。
 - 已在 ATK-IMX6U 完成 2592x1944 YUYV -> JPEG 实机抓拍：输出约 1.5 MB baseline JPEG，耗时 6.130 秒，高分辨率采集实际约 4-7 fps。
 - 已完成 2592x1944 主机画面检查：帧结构完整，无错行、撕裂或裁切；室内样片偏软且噪声较高，有效细节尚待强照明测试卡和对焦复测。
+- 已实现 snapshot/realtime 共享摄像头锁，支持 PID/模式记录、并发拒绝和陈旧锁回收。
+- 已实现可选 realtime RTSP 发布脚本，接入已验证 320x240@15 fps H.264 基线、PID 生命周期、优雅停止和断线重试。
+- 已将 realtime 模式接入 CMake、启停脚本和配置，并完成锁竞争、重试、停止和 dry-run 测试。
+- 已完成 60 秒实机 RTSP 闭环：板卡发布 H.264 到 MediaMTX，Qt RTSP probe 连续解码 150 帧 320x240 RGB24，结束后 PID/摄像头锁清理正常。
+- 已完成 MediaMTX 停止/重启实机测试：端侧 wrapper 自动恢复 publisher，Qt 恢复后解码 60 帧，`stop.sh` 优雅停止和 PID/锁清理通过。
+- 已确认 ATK Yocto 使用 SysVinit 而非 systemd，新增 realtime supervisor 和 `start-stop-daemon` init 脚本，完成异常重启上限、配置错误防循环、TERM 退出和 CMake 打包测试。
 
-下一步：
+完成情况补充：
 
-- 在强照明下用 1-2 米距离的印刷文字/测试卡复测有效细节和镜头对焦。
-- 使用完整部署包复测 `start.sh snapshot` 路径。
-- 抓拍模式验证后，再对可选实时模式做 60 秒稳定性和 RTSP 传输测试。
+- 已完成 realtime SysVinit 实机启停、`update-rc.d` 注册和重启自启动验证。
+- 已完成 wrapper `SIGKILL` 自动重启、孤立 FFmpeg 终止、陈旧 PID/摄像头锁回收和 RTSP 恢复验证。
+- Phase 4 端侧采集、推流与可靠性部署完成，后续长期稳定性和私有静态网段配置归入 Phase 7。
 
 ## Phase 5: 跟踪、报警和 WebSocket
 
@@ -142,12 +148,15 @@
 - `DetectionPublisher` 已接入 WebSocket server 广播路径。
 - 已更新 AI Server Dockerfile，加入 `libboost-dev`。
 - 本机默认构建和主机 `ENABLE_TENSORRT=ON` 编译检查通过。
+- 已实现轻量 ByteTrack 风格两阶段关联边界并生成稳定 `track_id`，合成跨帧轨迹验证通过。
+- 已实现最小 ROI 入侵状态机和 alarm JSON 广播，覆盖进入、抑制、漏检宽限、离开与重入。
+- detection payload 新增可选帧 sequence，和 WebSocket envelope sequence 分离。
 
 下一步：
 
-- 重建 AI Server Docker 镜像。
-- 使用 WebSocket 客户端验证 detection JSON 端到端接收。
-- 增加最小报警规则。
+- 使用板卡真实 RTSP 在 TensorRT 8 Docker 中验证 detection/alarm JSON。
+- 接入完整 Kalman/Hungarian ByteTrack 后端，替换当前轻量关联实现。
+- 增加报警持久化、开始/持续/恢复状态和冷却策略。
 
 ## Phase 6: Qt 客户端
 
@@ -155,7 +164,8 @@
 
 目标：
 
-- RTSP 视频播放。
+- i.MX6ULL 板载本地摄像头预览，生产路径不回拉自身 RTSP。
+- 保留主机 RTSP 视频播放作为开发和回归测试路径。
 - 检测框叠加。
 - 报警管理。
 - SQLite 历史查询。
@@ -170,10 +180,16 @@
 - Qt UI 已接入 `--rtsp <url>` 模式，可显示 RTSP 解码后的真实视频帧。
 - Qt UI 已接入 `--ws <url>` 模式，可从 WebSocket detection JSON 实时更新检测框。
 - Qt UI 已将 RTSP 拉帧移入 `QThread` 视频线程，避免阻塞 UI 主线程。
+- Qt UI 已实现左右双栏：左侧最新视频，右侧匹配帧与检测框，底部显示连接和缓存状态。
+- 已实现 3 秒/90 帧缓存、PTS 优先匹配和分析帧到本地显示帧的坐标映射。
+- 已新增 `VideoFrameSource` 抽象和可用的主机 RTSP 实现；板载 V4L2 实现保留为明确接口。
+- frame alignment、双栏 offscreen 和 RTSP 打开失败安全退出测试通过。
 
 下一步：
 
-- 增强 WebSocket/RTSP 重连和状态显示。
+- 确认板载 Qt QPA 显示后端与 ARMv7 交叉编译环境，部署最小双栏窗口。
+- 实现 `BoardLocalFrameSource` 和统一 V4L2 采集双分支。
+- 增强 WebSocket/视频源自动重连，并在板卡测量帧缓存内存和绘制 FPS。
 
 ## Phase 7: 集成、部署和测试
 
@@ -184,3 +200,16 @@
 - 端侧、服务器和客户端联调。
 - 部署脚本。
 - 性能测试和稳定性测试。
+
+## Product Track: Behavior Guard
+
+- 唯一产品 profile 为 `behavior_guard`：i.MX6ULL 周期抓拍 JPEG，经持久离线队列上传。
+- 图片 job API、Bearer 认证、幂等、JPEG 持久化和后台 worker 已完成。
+- 抽烟/打电话候选边界、时序触发与恢复规则已完成，真实模型适配待用户模型。
+- SQLite 行为观测与告警生命周期、REST 查询/确认、WebSocket 通知已完成。
+- SQLite 版本 1-3 迁移、旧表归档、设备登记和告警事件历史已完成。
+- REST/WebSocket v1 JSON 契约与前端共享解析器、契约探针已完成。
+- 浏览器看板的汇总、筛选、详情、证据图、确认处理和实时刷新已完成。
+- 浏览器 MediaMTX WebRTC 实时监控、可配置视频地址、证据照片 Canvas 检测框和无后端 demo 预览已完成。
+- 周期调度 wrapper 和 host dry-run 已完成，板卡安装及断网恢复验收待硬件。
+- 生产加固待后续：TLS、WebSocket 鉴权、RBAC、数据清理。

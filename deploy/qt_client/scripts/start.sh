@@ -26,6 +26,12 @@ case "$mode" in
         fi
         echo "qt_client_overlay_probe is not built yet."
         ;;
+    alignment|frame-alignment)
+        if [ -x "${BASE_DIR}/bin/qt_client_frame_alignment_probe" ]; then
+            exec "${BASE_DIR}/bin/qt_client_frame_alignment_probe"
+        fi
+        echo "qt_client_frame_alignment_probe is not built yet."
+        ;;
     ui)
         if [ -x "${BASE_DIR}/bin/qt_client_ui_probe" ]; then
             shift
@@ -34,7 +40,7 @@ case "$mode" in
         echo "qt_client_ui_probe is not built yet."
         ;;
     *)
-        echo "Usage: $0 [websocket|rtsp|overlay|ui] [url] [message_or_frame_limit]" >&2
+        echo "Usage: $0 [websocket|rtsp|overlay|alignment|ui] [url] [message_or_frame_limit]" >&2
         exit 2
         ;;
 esac

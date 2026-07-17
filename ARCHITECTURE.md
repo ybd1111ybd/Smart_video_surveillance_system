@@ -110,6 +110,8 @@ Smart_video_surveillance_system/
 | `deploy/ai_server/logs/` | AI 服务器运行日志 |
 | `deploy/ai_server/snapshots/` | AI 服务器报警截图输出目录 |
 | `deploy/qt_client/` | Qt 客户端部署包，放置客户端可执行文件、配置、本地数据库和日志 |
+| `client/web/` | `behavior_guard` 浏览器前端源码 |
+| `deploy/ai_server/web/` | AI Server 随包发布的 Web 静态构建产物 |
 | `deploy/qt_client/bin/` | Qt 客户端可执行程序 |
 | `deploy/qt_client/config/` | Qt 客户端配置，例如服务器地址、RTSP 地址和界面参数 |
 | `deploy/qt_client/scripts/` | 客户端启动和打包脚本 |
@@ -126,7 +128,7 @@ Smart_video_surveillance_system/
 
 本文档用于描述“基于 i.MX6ULL 与 TensorRT 的智能视频监控系统”的整体架构、模块划分、数据流、关键接口、部署方式和实施计划。
 
-系统采用边缘端采集、中心端智能分析、客户端可视化管理的架构。i.MX6ULL 负责视频采集、编码和推流；PC AI 推理服务器负责视频解码、目标检测、目标跟踪和报警规则判断；Qt 客户端通过 RTSP 获取实时视频，通过 WebSocket 获取检测结果和报警信息，并完成目标框叠加、报警管理和历史记录查询。
+系统采用边缘端采集与本地显示、中心端智能分析的架构。i.MX6ULL 通过单一采集模块完成视频采集、本地 Qt 预览、编码和推流；PC AI 推理服务器负责视频解码、目标检测、目标跟踪和报警规则判断；板载 Qt 通过本地帧显示实时视频，通过 WebSocket 获取检测结果和报警信息，并完成目标框叠加、报警管理和历史记录查询。主机 Qt 的 RTSP 播放能力用于开发与回归测试。
 
 ## 3. 项目背景与目标
 
@@ -163,7 +165,7 @@ Smart_video_surveillance_system/
 | 摄像头 | 采集现场视频画面 |
 | i.MX6ULL 边缘采集终端 | 视频采集、编码、推流、心跳检测 |
 | PC AI 推理服务器 | 拉流、解码、推理、跟踪、报警判断、结果分发 |
-| Qt 监控客户端 | 视频显示、检测框绘制、报警展示、历史查询 |
+| 板载 Qt 监控客户端 | 本地摄像头预览、检测框绘制、报警展示、历史查询 |
 | SQLite 数据库 | 存储报警记录和报警截图索引 |
 
 ### 4.2 逻辑架构
@@ -176,15 +178,14 @@ Smart_video_surveillance_system/
          v
 +------------------+       RTSP/H.264       +----------------------+
 | i.MX6ULL Edge    | ---------------------> | AI Inference Server |
-| Capture Terminal |                        | FFmpeg + TensorRT   |
+| Single Capture   |                        | FFmpeg + TensorRT   |
 +--------+---------+                        +----------+-----------+
-         |                                             |
-         | RTSP/H.264                                  | WebSocket JSON
-         v                                             v
-+------------------+                        +----------------------+
-| Qt Monitor       | <--------------------- | Detection + Alarm    |
-| Video Display    |                        | Result Push          |
-+--------+---------+                        +----------------------+
+         | Local raw frame                             |
+         v                                             | WebSocket JSON
++------------------+                                   |
+| Board Qt Monitor | <---------------------------------+
+| Preview + Overlay|       Detection + Alarm Results
++--------+---------+
          |
          v
 +----------------------+
@@ -210,7 +211,8 @@ Smart_video_surveillance_system/
 
 | 数据类型 | 传输方式 | 说明 |
 | --- | --- | --- |
-| 实时视频 | RTSP/H.264 | Qt 客户端直接拉取边缘端 RTSP，或拉取 AI 服务器转发后的 RTSP |
+| 板载本地预览 | 进程内原始帧 | 单一 V4L2 采集模块把 YUYV/RGB 帧直接送往板载 Qt，不经过 RTSP 编解码 |
+| 远程分析视频 | RTSP/H.264 | i.MX6ULL 将缩放后的低分辨率视频发布给 AI 服务器；主机 Qt 拉流仅作为测试路径 |
 | 检测结果 | WebSocket/JSON | AI 服务器推送目标框、类别、置信度、跟踪 ID |
 | 报警事件 | WebSocket/JSON | AI 服务器推送报警类型、报警等级、截图路径、处理状态 |
 | 历史数据 | SQLite | Qt 客户端保存和查询报警记录 |
@@ -230,15 +232,9 @@ V4L2 Capture
   v
 Raw Frame: YUYV / NV12 / MJPEG
   |
-  v
-H.264 Encode
+  +------> Local Convert -> Board Qt Preview
   |
-  v
-RTSP/RTP Stream
-  |
-  +------> Qt Client RTSP Playback
-  |
-  +------> AI Server RTSP Pull
+  +------> Scale -> H.264 Encode -> RTSP/RTP -> AI Server RTSP Pull
 ```
 
 ### 5.2 AI 分析数据流
@@ -312,6 +308,66 @@ Alarm Event
   v
 Qt Alarm Table
 ```
+
+### 5.5 板载 Qt 本地预览与远程分析数据流
+
+目标部署中 Qt 运行在 i.MX6ULL 连接的显示器上。摄像头必须由一个采集模块持有，
+同一批帧在端侧分为本地预览和远程分析两路，不能由 Qt 与推流进程分别竞争
+`/dev/video1`。
+
+```mermaid
+flowchart TD
+    CAM[OV5640 /dev/video1] --> CAP[Single V4L2 capture owner]
+    CAP --> LOCAL[YUYV local preview]
+    LOCAL --> RGB[YUYV to RGB/QImage]
+    RGB --> LEFT[Qt left pane: latest frame]
+    RGB --> CACHE[Bounded recent-frame cache]
+
+    CAP --> SCALE[Scale to analysis profile]
+    SCALE --> H264[H.264 encode]
+    H264 --> RTSP[RTSP / MediaMTX]
+    RTSP --> AI[FFmpeg decode + TensorRT + tracking + alarm]
+    AI --> WS[WebSocket/JSON results]
+    WS --> MATCH[PTS-first frame alignment]
+    CACHE --> MATCH
+    MATCH --> RIGHT[Qt right pane: matched frame + boxes]
+
+    CAP -. mutually exclusive .-> PHOTO[2592x1944 JPEG snapshot]
+    PHOTO -. future still-image API .-> AI
+    LEFT --> VIEW[Dual-view local UI + alarms + photo result]
+    RIGHT --> VIEW
+```
+
+完整决策、约束和后果见 `harness/decisions/0004-board-local-qt-preview.md`。
+
+### 5.6 Behavior Guard 产品
+
+生产产品统一为无 Qt 的抽烟/打电话行为告警系统：
+
+```mermaid
+flowchart LR
+    CAM[OV5640 capture] --> STREAM[H.264 / RTSP live]
+    STREAM --> MTX[MediaMTX WebRTC]
+    MTX --> WEB[Browser live monitor]
+    CAM --> JPEG[Periodic JPEG evidence]
+    JPEG --> QUEUE[Durable upload queue]
+    QUEUE --> JOB[Authenticated image job]
+    JOB --> MODEL[Smoking/phone-call model]
+    MODEL --> RULE[Temporal confirmation]
+    RULE --> STORE[SQLite alarm lifecycle]
+    STORE --> API[REST + WebSocket]
+    API --> WEB
+```
+
+板卡向 MediaMTX 发布低分辨率实时流，并按周期抓拍证据照片可靠上传。服务器将多个
+单帧候选组成短时观测窗口，只有达到命中阈值才创建告警，连续未命中后恢复。浏览器
+通过 WebRTC 查看实时画面，通过受保护 HTTP 获取证据 JPEG，并用 Canvas 绘制原图
+坐标检测框。当前板卡 realtime/snapshot 互斥，二者并行需要 ADR 0007 所述的统一采集
+或退化方案。
+
+产品决策见 `harness/decisions/0006-single-behavior-guard-product.md` 和
+`harness/decisions/0007-browser-live-video-and-evidence-overlay.md`，图片任务接口见
+`harness/contracts/image_analysis_api.md`。
 
 ## 6. 边缘端架构设计
 
@@ -997,7 +1053,7 @@ struct AlarmEvent {
 
 AI 服务器作为 WebSocket Server，Qt 客户端作为 WebSocket Client。
 
-WebSocket 只传输结构化结果和状态信息，不传输实时视频帧。实时视频由 Qt 客户端通过 RTSP 拉取。
+WebSocket 只传输结构化结果和状态信息，不传输实时视频帧。生产板载 Qt 直接显示统一采集模块提供的本地帧；RTSP 视频发往 AI 服务器，主机 Qt 拉流仅用于测试。
 
 WebSocket 通信内容包括：
 
@@ -1068,14 +1124,15 @@ WebSocket 通信内容包括：
 
 ### 12.1 客户端定位
 
-Qt 客户端负责监控业务交互，不执行 AI 推理。客户端通过 RTSP 播放实时视频，通过 WebSocket 接收检测结果和报警信息，然后根据 `camera_id`、时间戳和画面尺寸完成目标框叠加、报警提醒和历史记录查询。
+Qt 客户端负责监控业务交互，不执行 AI 推理。生产客户端运行在 i.MX6ULL 板载显示器上，从统一端侧采集模块接收本地预览帧，通过 WebSocket 接收检测结果和报警信息，然后根据 `camera_id`、时间戳和画面尺寸完成目标框叠加、报警提醒和历史记录查询。它不为本地预览回拉自身 RTSP。
 
-客户端视频来源支持两种方式：
+客户端视频来源支持以下方式：
 
 | 方式 | 说明 | 适用场景 |
 | --- | --- | --- |
-| 直接拉边缘端 RTSP | Qt 客户端直接连接 i.MX6ULL 或摄像头 RTSP 地址 | 延迟较低，网络结构简单 |
-| 拉 AI 服务器转发 RTSP | AI 服务器统一接入视频后再转发给客户端 | 便于权限控制、统一管理和跨网段访问 |
+| 板载本地帧 | 单一 V4L2 采集模块把本地帧直接交给 Qt | 生产部署，避免无意义的本机 RTSP 编解码 |
+| 直接拉边缘端 RTSP | 主机 Qt 客户端连接 i.MX6ULL 或摄像头 RTSP 地址 | 开发、传输验证和回归测试 |
+| 拉 AI 服务器转发 RTSP | 主机 Qt 客户端拉取服务器转发视频 | 可选的跨网段管理客户端 |
 
 ### 12.2 客户端模块划分
 
@@ -1086,7 +1143,7 @@ Qt 客户端负责监控业务交互，不执行 AI 推理。客户端通过 RTS
              |
              v
 +--------------------------+
-| RTSP Video Display Module|
+| Local Preview Provider   |
 +------------+-------------+
              |
              v
@@ -1386,10 +1443,11 @@ alarm:
 
 | 项目 | 说明 |
 | --- | --- |
-| 操作系统 | Windows / Ubuntu |
-| GUI 框架 | Qt 5 / Qt 6 |
+| 生产硬件 | i.MX6ULL 板载显示器 |
+| 操作系统 | Embedded Linux；Windows / Ubuntu 仅用于主机开发与测试 |
+| GUI 框架 | 板载 Qt 5，ARMv7 交叉编译 |
 | 本地数据库 | SQLite |
-| 视频播放 | RTSP Client |
+| 视频显示 | 统一 V4L2 采集模块提供的本地帧；RTSP Client 仅作主机测试 |
 | 通信方式 | WebSocket Client |
 
 客户端功能：
@@ -1904,7 +1962,7 @@ Smart_video_surveillance_system/
 测试内容：
 
 1. i.MX6ULL 到 AI 服务器 RTSP 推流。
-2. Qt 客户端直接或通过 AI 服务器转发拉取 RTSP 视频。
+2. 板载 Qt 从统一采集模块显示本地帧；主机 Qt RTSP 拉流仅作为回归测试。
 3. FFmpeg 软件解码或 NVDEC 硬件解码到可推理帧。
 4. 解码帧进入 Inference Worker Pool。
 5. TensorRT 推理结果进入 ByteTrack。
@@ -1978,7 +2036,10 @@ i.MX6ULL 边缘端：
 V4L2 Capture + H.264 Encode + RTSP/RTP Stream
 
 视频展示链路：
-RTSP/H.264 Stream + Qt RTSP Playback + Detection Overlay
+Local YUYV/RGB Frame + Board Qt Preview + Detection Overlay
+
+远程分析视频链路：
+Scaled Frame + H.264 Encode + RTSP/RTP + AI Server
 
 AI 推理服务器：
 FFmpeg Demux + Software Decode/NVDEC + Shared Frame Queue + Inference Worker Pool + TensorRT FP16/Batch + ByteTrack + Alarm Engine
@@ -1989,7 +2050,7 @@ AI Server + WebSocket JSON + Qt Alarm Management + SQLite
 
 系统核心设计原则：
 
-1. i.MX6ULL 只负责采集、编码和推流，不承担 AI 推理。
+1. i.MX6ULL 负责单次采集、本地 Qt 预览、编码和推流，不承担 AI 推理。
 2. AI 推理集中部署在 PC 服务器，便于利用 GPU 和 TensorRT 加速。
 3. 视频流和检测结果分离传输，降低客户端耦合度。
 4. 推理服务器使用 Inference Worker Pool 统一调度多路视频帧，提高 GPU 利用率。

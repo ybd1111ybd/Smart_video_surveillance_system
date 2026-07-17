@@ -1,5 +1,83 @@
 # Changelog
 
+## 2026-07-17
+
+- Required the existing behavior-server Bearer token during WebSocket upgrade, added browser token propagation and a socket-free authentication probe.
+- Added transactional SQLite schema registration with `schema_migrations` versions 1-3 and preserved superseded dual-profile jobs in a legacy archive table.
+- Added `devices` registration and append-only `alarm_events` for started, acknowledged, and recovered lifecycle changes.
+- Changed all JSON REST responses to the v1 `version/code/message/data` envelope; alarm lists now include pagination and alarm details include database-backed detections and event history.
+- Changed behavior WebSocket messages to the v1 `version/event_id/event_type/occurred_at/data` envelope.
+- Added a browser/Node shared API contract parser and probe; the production dashboard now consumes normalized database API responses directly.
+- Added schema migration, database lifecycle, HTTP contract, frontend contract, and edge/server compatibility verification.
+
+## 2026-07-16
+
+- Added ADR 0007, MediaMTX WebRTC live monitoring in the browser, configurable player URL, and original-image Canvas overlays for smoking/phone-call evidence.
+- Added a dependency-free dashboard demo mode and `preview.html` entry for reviewing the finished UI without a running server or board.
+- Added ADR 0006 and consolidated the product into the headless `behavior_guard` smoking/phone-call alarm system; ADR 0005 dual-product profiles are superseded.
+- Added deterministic behavior mock output, temporal confirmation/recovery rules, and SQLite observation/alarm lifecycle persistence.
+- Added dashboard summary, alarm/device REST queries, acknowledgement, protected evidence retrieval, and WebSocket behavior broadcasts.
+- Implemented and packaged the browser dashboard with filters, details, acknowledgement notes, live refresh, reconnect, and audible notification.
+- Added the periodic edge capture scheduler with configurable interval, one-shot mode, and host dry-run; actual camera/service validation remains a board task.
+- Replaced AI Server start/stop placeholders with PID-managed runtime scripts, added environment templates and a SysV periodic-capture service template.
+- Added startup recovery for interrupted image jobs with persisted JPEGs; incomplete jobs without images fail explicitly.
+- Unified upload validation, database schema, probes, and product configuration on `behavior_guard`.
+- Verified server/edge builds and behavior, HTTP, multipart, queue, shell, and JavaScript probes.
+
+## 2026-07-14
+
+- Installed and validated the official ATK/NXP i.MX6ULL Poky SDK 4.1.15-2.1.0 with GCC 5.3, Cortex-A7/NEON hard-float flags, matching target sysroot, and Qt 5.12.9 qmake.
+- Added `cmake/toolchains/imx6ull-poky-sdk.cmake` with absolute SDK compiler, sysroot, architecture flags, binutils, and package search boundaries.
+- Rebuilt `edge_image_uploader` with the factory-image SDK and verified ARM ELF32/EABI5 hard-float ABI, `/lib/ld-linux-armhf.so.3`, `GLIBC_2.4`, and `GLIBCXX_3.4.21` requirements.
+- Replaced the prior generic static ARM artifact with the smaller official-SDK dynamic deployment artifact; board execution and offline recovery validation remain pending.
+
+## 2026-07-11
+
+- Implemented the shared edge JPEG uploader without curl/libcurl, including raw HTTP multipart, Bearer authentication, connection/I/O timeouts, job-ID response parsing, and retryable/permanent failure classification.
+- Added an atomic disk-backed upload queue with duplicate request suppression, shared pending/failed count and byte limits, persisted exponential backoff, success cleanup, and permanent-failure quarantine.
+- Added capture-and-enqueue and continuous upload wrappers, an `edge-upload.env` template, `snapshot-enqueue/upload-enqueue/upload-drain/upload-run` launcher modes, and a SysV uploader service template.
+- Added host queue recovery and edge/server compatibility probes; verified retry-then-recovery behavior, stable request IDs, multipart compatibility, and response parsing without opening a sandboxed socket.
+- Prevented host x86 edge binaries from entering the ARM deploy directory; only cross-compiling emits `edge_image_uploader` into `deploy/edge_imx6ull/bin`. ARM build and board recovery validation remain pending because the current environment lacks `arm-linux-gnueabihf-g++`.
+- Implemented the shared still-image job server foundation with SQLite `analysis_jobs`, database-enforced `(device_id, request_id)` idempotency, JPEG persistence, and queued/running/completed/failed state transitions.
+- Added `image_job_server` with Bearer-authenticated multipart creation, job query, protected image retrieval, 8 MiB upload limits, JPEG magic/decode/dimension validation, and structured HTTP errors.
+- Added a single background mock worker for both profiles: face access safely denies unknown users and compliance audit returns compliant, with every result marked `mock: true`.
+- Added repository and in-process HTTP handler probes covering authentication, valid/invalid JPEGs, duplicate retry reuse, asynchronous result completion, query, and image retrieval; live socket validation remains a host runbook step because the execution sandbox denied local listening.
+- Added ADR 0005 defining two product profiles on one shared platform: board-Qt face access and headless periodic compliance audit with a browser dashboard.
+- Added the still-image analysis API contract with authenticated multipart JPEG jobs, idempotent `request_id`, REST recovery, and profile-specific structured result events.
+- Extended the WebSocket contract with `capture_request`, `access_result`, and `violation_result`; image bytes remain on HTTP.
+- Added planned `face_access` and `compliance_audit` product configuration templates under `configs/products/`.
+- Scoped ADR 0004 board-local Qt to face access and documented that periodic still images support visible static violations, not temporal behavior claims.
+- Recorded face-access safety gaps: the validated 5 MP capture is too slow for access interaction, and real door control requires liveness, protected enrollment, TLS, audit, and fail-safe relay behavior.
+- Reserved `client/web/` for compliance dashboard source and `deploy/ai_server/web/` for its built static assets.
+- Added `docs/dual_product_implementation_plan.md` with shared architecture, per-profile module plans, face-access and compliance flows, M0-M7 delivery order, host/board split, test matrix, risks, and definitions of done.
+- Added a lightweight ByteTrack-style two-stage association boundary that assigns stable track IDs, plus a synthetic tracking probe covering ID continuity.
+- Added a minimal normalized ROI intrusion rule with enter suppression, missed-detection grace, exit/re-entry handling, and WebSocket alarm JSON publication.
+- Separated WebSocket envelope sequence from optional detection `payload.frame.sequence`; Qt alignment now uses PTS first and sequence only in a shared sequence domain.
+- Reworked the Qt UI probe into a dual-pane layout: latest live frame on the left, matched cached frame with AI boxes on the right, and video/AI/cache status along the bottom.
+- Added a bounded three-second/90-frame cache, PTS-first frame matcher, analysis-to-display coordinate mapping, and a passing frame-alignment probe.
+- Added `VideoFrameSource`, implemented the host RTSP source, and established an explicit unimplemented board-local V4L2 source boundary for the next hardware session.
+- Validated server/client builds, tracking/alarm JSON, protocol parsing, overlay mapping, frame alignment, Qt offscreen dual-view rendering, and safe UI shutdown when RTSP open fails.
+- Recorded the no-board development result and the P0-P4 evening hardware validation sequence in the integration task and ADR 0004.
+- Added the Qt deploy `alignment` start mode for the frame-cache and coordinate-mapping regression probe.
+- Added ADR 0004 selecting board-local Qt preview: one V4L2 capture owner fans frames out to direct local display and low-resolution H.264/RTSP remote analysis, while WebSocket carries only AI results back to the board UI.
+- Validated the complete ATK-IMX6U realtime path for 60 seconds: OV5640 YUYV capture, `libx264` H.264 encode, RTSP publish to MediaMTX, and Qt client pull/decode.
+- Confirmed the Qt RTSP probe consumed 150 consecutive 320x240 RGB24 frames at 230400 bytes per frame with increasing PTS values.
+- Confirmed the edge wrapper removed its realtime PID file and camera lock after the finite run.
+- Documented Docker Desktop credential-helper PATH recovery and a Windows Firewall TCP 8554 rule scoped to the board address; MediaMTX automatically repacketized oversized RTP payloads without interrupting the stream.
+- Validated realtime recovery across a MediaMTX outage: after the server stopped and restarted, the existing edge wrapper automatically restored the H.264 publisher and the Qt probe decoded 60 frames.
+- Validated `scripts/stop.sh` against the recovered indefinite stream; it terminated the realtime wrapper gracefully and removed both the PID file and camera lock.
+- Added `smart-video-edge-realtime.service` with environment-file configuration, graceful `ExecStop`, `Restart=on-failure`, and restart suppression for configuration exit code 2.
+- Added an edge realtime environment example and board runbook steps for systemd start/status, forced main-process failure, automatic restart, stop, and cleanup validation.
+- Confirmed the ATK Yocto image uses SysVinit runlevel 5 with `start-stop-daemon` and `update-rc.d`, and does not provide systemd or `systemctl`.
+- Added ADR 0003 selecting SysVinit supervision as the primary ATK deployment mechanism while retaining the systemd unit only as an optional template for other images.
+- Added `edge_realtime_supervisor` and `/etc/init.d/smart-video-edge-realtime`; locally validated bounded abnormal-exit restarts, configuration-error suppression, TERM shutdown, Shell syntax, and CMake packaging.
+- Fixed the ATK SysV service to call `/usr/sbin/start-stop-daemon` explicitly, avoiding the limited BusyBox implementation selected from `/sbin` by the init-script PATH.
+- Added FFmpeg child PID tracking and stale-child termination so the SysV supervisor can recover camera ownership after the realtime wrapper is forcibly killed.
+- Validated the SysV service on the ATK target, including explicit `/usr/sbin/start-stop-daemon` use, init start/status, graceful stop, and runtime-file cleanup.
+- Validated forced-wrapper recovery on hardware: the supervisor remained alive, restarted wrapper PID 1448 as 1467, terminated stale FFmpeg PID 1459, and published again with FFmpeg PID 1492.
+- Registered SysV runlevel links with `update-rc.d` and confirmed the edge service automatically started and resumed RTSP publishing after a board reboot.
+- Expanded the resume project review with fixed-IP, SysV startup, watchdog, stale FFmpeg recovery, RTSP recovery, and Qt decoding explanations plus resume-ready bullet points.
+
 ## 2026-07-10
 
 - Resumed Phase 4 after connecting the ATK-IMX6U board to the WSL2 host over direct Ethernet and verifying lossless ICMP plus SSH access.
@@ -19,6 +97,11 @@
 - Verified snapshot shell syntax, CMake packaging, direct dry-run, and deploy-launcher dry-run; the expected 2592x1944 YUYV raw frame size is 10077696 bytes.
 - Validated `edge_capture_snapshot` on the ATK-IMX6U at 2592x1944: it produced a 1523217-byte baseline JPEG in 6.130 seconds; high-resolution capture ran at about 4-7 fps despite requesting 15 fps.
 - Inspected the 2592x1944 JPEG on the host: frame structure is correct with no tearing or cropping, while the indoor sample remains noisy, slightly blue-purple, and soft, so effective detail requires a well-lit focus-chart retest.
+- Added an atomic camera ownership lock shared by snapshot and realtime modes, including PID/mode metadata, live-owner rejection, and stale-lock recovery.
+- Added `edge_stream_realtime` for the validated 320x240@15 fps `libx264` baseline with explicit RTSP URL, TCP/UDP selection, finite-duration runs, PID/signal cleanup, and configurable reconnect retries.
+- Extended edge CMake packaging and deploy start/stop scripts with realtime mode, and removed the invalid `rtsp://0.0.0.0:8554/live` publish default from edge configs.
+- Verified realtime argument handling, normal cleanup, bounded retry behavior, camera-lock contention, PID-based graceful stop, CMake packaging, and deploy dry-runs.
+- Added `deploy/edge_imx6ull/RUNBOOK.md` with explicit WSL/board commands for package copy, MediaMTX startup, 60-second RTSP publication, Qt probe pull validation, graceful stop, and cleanup.
 - Updated edge task, runtime context, project state, and roadmap to replace the former board-unavailable constraint with the active OV5640 hardware validation queue.
 
 ## 2026-07-02

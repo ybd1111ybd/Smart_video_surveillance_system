@@ -92,6 +92,9 @@ bool DetectionWebSocketClient::start(const std::string& url,
                 if (!parseDetectionMessage(beast::buffers_to_string(buffer.data()),
                                            message,
                                            parse_error)) {
+                    if (parse_error.rfind("unsupported message type:", 0) == 0) {
+                        continue;
+                    }
                     if (on_error) {
                         on_error("failed to parse detection JSON: " + parse_error);
                     }

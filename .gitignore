@@ -20,6 +20,7 @@ deploy/*/logs/*
 deploy/ai_server/snapshots/*
 deploy/edge_imx6ull/snapshots/*
 deploy/ai_server/test_videos/*
+deploy/ai_server/data/*
 snapshots/
 
 # Model artifacts
@@ -38,6 +39,8 @@ models/
 !deploy/ai_server/snapshots/.gitkeep
 !deploy/edge_imx6ull/snapshots/.gitkeep
 !deploy/ai_server/test_videos/.gitkeep
+!deploy/ai_server/data/.gitkeep
+!deploy/ai_server/data/images/.gitkeep
 !deploy/ai_server/models/pytorch/.gitkeep
 !deploy/ai_server/models/onnx/.gitkeep
 !deploy/ai_server/models/engine/.gitkeep

@@ -85,7 +85,8 @@ std::string DetectionPublisher::buildDetectionMessage(
          << "\"frame\":{"
          << "\"width\":" << frame.width << ','
          << "\"height\":" << frame.height << ','
-         << "\"pts_ms\":" << frame.pts_ms
+         << "\"pts_ms\":" << frame.pts_ms << ','
+         << "\"sequence\":" << frame.sequence
          << "},"
          << "\"objects\":[";
 
@@ -122,6 +123,50 @@ void DetectionPublisher::publishDetection(const VideoFrame& frame,
         return;
     }
     std::cout << "WebSocket mock publish to " << endpoint_ << ": " << message << '\n';
+}
+
+std::string DetectionPublisher::buildAlarmMessage(const VideoFrame& frame,
+                                                   const AlarmEvent& event) {
+    ++sequence_;
+
+    const Detection& detection = event.detection;
+    std::ostringstream json;
+    json.setf(std::ios::fixed);
+    json.precision(4);
+    json << "{"
+         << "\"version\":\"1.0\","
+         << "\"type\":\"alarm\","
+         << "\"camera_id\":" << frame.camera_id << ','
+         << "\"timestamp\":\"" << localTimestamp() << "\","
+         << "\"sequence\":" << sequence_ << ','
+         << "\"payload\":{"
+         << "\"alarm_id\":" << event.alarm_id << ','
+         << "\"alarm_type\":\"" << escapeJson(event.alarm_type) << "\","
+         << "\"alarm_level\":\"" << escapeJson(event.alarm_level) << "\","
+         << "\"track_id\":" << detection.track_id << ','
+         << "\"class_name\":\"" << escapeJson(detection.class_name) << "\","
+         << "\"confidence\":" << detection.confidence << ','
+         << "\"bbox\":{"
+         << "\"x\":" << detection.x1 << ','
+         << "\"y\":" << detection.y1 << ','
+         << "\"w\":" << detection.x2 - detection.x1 << ','
+         << "\"h\":" << detection.y2 - detection.y1 << "},"
+         << "\"roi_name\":\"" << escapeJson(event.roi_name) << "\","
+         << "\"image_path\":\"" << escapeJson(event.image_path) << "\","
+         << "\"status\":\"" << escapeJson(event.status) << "\""
+         << "}}";
+    return json.str();
+}
+
+void DetectionPublisher::publishAlarm(const VideoFrame& frame, const AlarmEvent& event) {
+    const std::string message = buildAlarmMessage(frame, event);
+    if (server_) {
+        server_->broadcast(message);
+        std::cout << "WebSocket alarm broadcast to " << server_->clientCount()
+                  << " clients: " << message << '\n';
+        return;
+    }
+    std::cout << "WebSocket alarm mock publish to " << endpoint_ << ": " << message << '\n';
 }
 
 }  // namespace svss

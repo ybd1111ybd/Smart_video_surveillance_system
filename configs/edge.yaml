@@ -17,8 +17,14 @@ snapshot:
   output_dir: "snapshots"
   schedule_enabled: false
   interval_seconds: 300
-  upload_enabled: false
-  upload_url: ""
+  upload_enabled: true
+  upload_url: "http://192.168.50.1:8080/api/v1/analysis/jobs"
+  upload_token_env: "EDGE_DEVICE_TOKEN"
+  upload_queue_dir: "/var/lib/smart_video/upload_queue"
+  upload_queue_max_jobs: 100
+  upload_queue_max_bytes: 268435456
+  upload_retry_base_seconds: 2
+  upload_retry_max_seconds: 300
 
 realtime:
   enabled: false
@@ -34,7 +40,8 @@ realtime:
     b_frames: 0
 
 stream:
-  rtsp_url: "rtsp://0.0.0.0:8554/live"
+  rtsp_url: ""
+  transport: "tcp"
   heartbeat_interval_ms: 3000
   reconnect_interval_ms: 2000
 

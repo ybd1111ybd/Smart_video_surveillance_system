@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common/video_frame.h"
+#include "alarm/alarm_event.h"
 #include "inference/detection.h"
 
 namespace svss {
@@ -22,6 +23,8 @@ public:
                                       const std::vector<Detection>& detections);
     void publishDetection(const VideoFrame& frame,
                           const std::vector<Detection>& detections);
+    std::string buildAlarmMessage(const VideoFrame& frame, const AlarmEvent& event);
+    void publishAlarm(const VideoFrame& frame, const AlarmEvent& event);
 
 private:
     std::string endpoint_;

@@ -5,10 +5,12 @@
 
 #include "common/blocking_queue.h"
 #include "common/video_frame.h"
+#include "alarm/roi_intrusion_rule.h"
 #include "inference/preprocess.h"
 #include "inference/tensorrt_detector.h"
 #include "stream/rtsp_source.h"
 #include "stream/stream_worker.h"
+#include "tracking/byte_tracker.h"
 #include "visualization/snapshot_writer.h"
 #include "websocket/detection_publisher.h"
 #include "websocket/websocket_server.h"
@@ -68,6 +70,8 @@ int main(int argc, char** argv) {
     }
     svss::DetectionPublisher detection_publisher(
         websocket_server, "ws://0.0.0.0:" + std::to_string(websocket_port));
+    svss::ByteTracker tracker;
+    svss::RoiIntrusionRule intrusion_rule;
 
     auto frame_queue = std::make_shared<svss::BlockingQueue<svss::VideoFrame>>(5);
     svss::RtspSource source{
@@ -107,6 +111,8 @@ int main(int argc, char** argv) {
             websocket_server->stop();
             return 5;
         }
+        detections = tracker.update(detections);
+        const auto alarms = intrusion_rule.evaluate(*frame, detections);
 
         std::cout << "Consumed frame " << frame_index
                   << ": camera=" << frame->camera_id
@@ -128,6 +134,7 @@ int main(int argc, char** argv) {
                       << ": class=" << det.class_name
                       << ", id=" << det.class_id
                       << ", conf=" << det.confidence
+                      << ", track_id=" << det.track_id
                       << ", box=(" << det.x1 << "," << det.y1
                       << ")-(" << det.x2 << "," << det.y2 << ")\n";
         }
@@ -139,6 +146,9 @@ int main(int argc, char** argv) {
             }
         }
         detection_publisher.publishDetection(*frame, detections);
+        for (const auto& alarm : alarms) {
+            detection_publisher.publishAlarm(*frame, alarm);
+        }
     }
 
     stream_worker.stop();

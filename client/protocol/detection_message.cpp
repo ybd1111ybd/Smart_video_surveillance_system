@@ -63,6 +63,7 @@ bool parseDetectionMessage(const std::string& json,
         message.frame.width = frame.get<int>("width");
         message.frame.height = frame.get<int>("height");
         message.frame.pts_ms = frame.get<std::int64_t>("pts_ms", 0);
+        message.frame.sequence = frame.get<std::int64_t>("sequence", 0);
 
         const auto objects = payload.get_child_optional("objects");
         if (objects.has_value()) {

@@ -16,6 +16,7 @@ Then read one task-specific file:
 | Deploy/package | `harness/tasks/deploy.md` |
 | Integration/test | `harness/tasks/integration.md` |
 | WebSocket protocol | `harness/contracts/websocket_protocol.md` |
+| Still-image API | `harness/contracts/image_analysis_api.md` |
 | Database schema | `harness/contracts/database_schema.md` |
 | Build environment | `harness/context/build_context.md` |
 | Runtime environment | `harness/context/run_context.md` |
@@ -37,6 +38,7 @@ Deploy artifacts live in `deploy/edge_imx6ull/`, `deploy/ai_server/`, and `deplo
 Do not send real-time video frames over WebSocket.
 Video transport is RTSP/H.264.
 Detection, alarm, and heartbeat messages use WebSocket/JSON.
-i.MX6ULL handles capture, encode, stream, and watchdog only.
-The AI server handles decode, TensorRT inference, tracking, alarms, and WebSocket push.
-The Qt client handles RTSP playback, overlays, alarm UI, and local history.
+i.MX6ULL handles H.264 streaming, periodic evidence capture, durable upload queueing, and watchdog only.
+The AI server handles smoking/phone-call inference, temporal rules, alarm storage, APIs, and events.
+The production product is the headless `behavior_guard` profile with a browser dashboard.
+Qt and host RTSP playback are retained only as historical development/test paths.

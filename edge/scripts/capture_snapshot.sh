@@ -1,6 +1,15 @@
 #!/bin/sh
 set -eu
 
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+LOCK_HELPER="${EDGE_CAMERA_LOCK_HELPER:-${SCRIPT_DIR}/camera_lock.sh}"
+
+if [ ! -r "$LOCK_HELPER" ]; then
+    echo "Camera lock helper not found: $LOCK_HELPER" >&2
+    exit 1
+fi
+. "$LOCK_HELPER"
+
 DEVICE="${EDGE_CAMERA_DEVICE:-/dev/video1}"
 WIDTH="${EDGE_SNAPSHOT_WIDTH:-2592}"
 HEIGHT="${EDGE_SNAPSHOT_HEIGHT:-1944}"
@@ -143,7 +152,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
     exit 0
 fi
 
-for TOOL in v4l2-ctl ffmpeg wc mkdir dirname mv rm tr; do
+for TOOL in v4l2-ctl ffmpeg wc cat mkdir dirname mv rm rmdir tr; do
     if ! command -v "$TOOL" >/dev/null 2>&1; then
         echo "Required command not found: $TOOL" >&2
         exit 1
@@ -163,8 +172,14 @@ JPEG_TMP="${OUTPUT}.tmp.$$.jpg"
 
 cleanup() {
     rm -f "$RAW_FILE" "$JPEG_TMP"
+    edge_camera_lock_release
 }
-trap cleanup 0 1 2 15
+trap cleanup 0
+trap 'exit 129' 1
+trap 'exit 130' 2
+trap 'exit 143' 15
+
+edge_camera_lock_acquire snapshot
 
 echo "Capturing ${WIDTH}x${HEIGHT} YUYV from ${DEVICE}"
 v4l2-ctl -d "$DEVICE" \
@@ -199,4 +214,3 @@ fi
 mv -f "$JPEG_TMP" "$OUTPUT"
 JPEG_BYTES="$(wc -c < "$OUTPUT" | tr -d '[:space:]')"
 echo "Snapshot written: $OUTPUT (${JPEG_BYTES} bytes)"
-

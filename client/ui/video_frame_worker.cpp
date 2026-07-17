@@ -5,25 +5,26 @@
 
 namespace svss::client {
 
-VideoFrameWorker::VideoFrameWorker(std::string rtsp_url, QObject* parent)
-    : QObject(parent), rtsp_url_(std::move(rtsp_url)) {}
+VideoFrameWorker::VideoFrameWorker(std::unique_ptr<VideoFrameSource> source,
+                                   QObject* parent)
+    : QObject(parent), source_(std::move(source)) {}
 
 void VideoFrameWorker::run() {
     stop_requested_ = false;
 
-    RtspFrameReader reader;
     std::string error;
-    if (!reader.open(rtsp_url_, error)) {
-        emit errorOccurred(QString::fromStdString("RTSP open failed: " + error));
+    if (!source_ || !source_->open(error)) {
+        emit errorOccurred(QString::fromStdString("Video source open failed: " + error));
         emit finished();
         return;
     }
 
-    emit statusChanged(QStringLiteral("RTSP connected"));
+    emit statusChanged(QString::fromStdString("Connected: " + source_->description()));
+    qint64 sequence = 0;
     while (!stop_requested_) {
         RgbVideoFrame frame;
-        if (!reader.readFrame(frame, error)) {
-            emit errorOccurred(QString::fromStdString("RTSP read failed: " + error));
+        if (!source_->readFrame(frame, error)) {
+            emit errorOccurred(QString::fromStdString("Video source read failed: " + error));
             break;
         }
 
@@ -32,12 +33,12 @@ void VideoFrameWorker::run() {
                      frame.height,
                      frame.width * 3,
                      QImage::Format_RGB888);
-        emit frameReady(image.copy());
+        emit frameReady(image.copy(), frame.pts_ms, ++sequence);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
-    reader.close();
-    emit statusChanged(QStringLiteral("RTSP stopped"));
+    source_->close();
+    emit statusChanged(QStringLiteral("Video source stopped"));
     emit finished();
 }
 

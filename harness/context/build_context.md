@@ -21,6 +21,7 @@
 - `server/CMakeLists.txt`
 - `client/CMakeLists.txt`
 - `cmake/toolchains/imx6ull-linux-gnueabihf.cmake`
+- `cmake/toolchains/imx6ull-poky-sdk.cmake`
 - `harness/context/docker_context.md`
 
 ## Current AI Server Skeleton
@@ -81,3 +82,15 @@ cmake -S . -B build/edge \
   -DBUILD_EDGE=ON \
   -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/imx6ull-linux-gnueabihf.cmake
 ```
+
+Official ATK/Poky SDK build (preferred for the factory image):
+
+```bash
+cmake -S . -B build/edge-poky \
+  -DBUILD_EDGE=ON \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/imx6ull-poky-sdk.cmake
+cmake --build build/edge-poky -j2
+```
+
+Default SDK root: `/opt/fsl-imx-x11/4.1.15-2.1.0`. Override it with
+`-DIMX6ULL_POKY_SDK_ROOT=/another/path` when necessary.

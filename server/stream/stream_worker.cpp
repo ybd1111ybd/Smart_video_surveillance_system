@@ -48,6 +48,7 @@ void StreamWorker::run() {
               << ", name=" << source_.name
               << ", url=" << source_.url << '\n';
 
+    std::int64_t frame_sequence = 0;
     while (!stop_requested_) {
         VideoFrame frame;
         if (!decoder.readFrame(frame)) {
@@ -55,6 +56,7 @@ void StreamWorker::run() {
                       << source_.camera_id << '\n';
             break;
         }
+        frame.sequence = ++frame_sequence;
 
         if (!frame_queue_->push(std::move(frame))) {
             break;

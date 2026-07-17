@@ -1,0 +1,42 @@
+product:
+  profile: "behavior_guard"
+  name: "Smoking and Phone-Call Behavior Alarm"
+  implementation_status: "host_pipeline_complete_model_pending"
+
+edge:
+  device_id: "behavior-camera-01"
+  camera_device: "/dev/video1"
+  qt_enabled: false
+  realtime_stream:
+    enabled: true
+    rtsp_publish_url: "rtsp://192.168.50.1:8554/live"
+    width: 320
+    height: 240
+    fps: 15
+  periodic_capture:
+    interval_seconds: 5
+    width: 1280
+    height: 720
+    jpeg_quality: 90
+  upload:
+    endpoint: "http://192.168.50.1:8080/api/v1/analysis/jobs"
+    token_env: "EDGE_DEVICE_TOKEN"
+    queue_dir: "/var/lib/smart_video/upload_queue"
+    offline_queue_limit: 100
+    offline_queue_max_bytes: 268435456
+
+server:
+  pipeline: "behavior_guard"
+  behaviors: ["smoking", "phone_call"]
+  temporal_rule:
+    required_hits: 2
+    window_size: 3
+    clear_misses: 2
+  http_listen: "0.0.0.0:8080"
+  websocket_listen: "0.0.0.0:9000"
+  static_root: "deploy/ai_server/web"
+  browser_video_url: "http://192.168.50.1:8889/live"
+
+retention:
+  image_days: 30
+  alarm_days: 180

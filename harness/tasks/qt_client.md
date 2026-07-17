@@ -2,7 +2,7 @@
 
 ## Scope
 
-Qt 客户端负责 RTSP 视频播放、检测框叠加、报警展示、报警处理和历史查询。
+Qt 客户端不属于 ADR 0006 `behavior_guard` 生产产品。此目录只保留已完成的 RTSP、WebSocket、叠框和双栏 UI 历史开发探针；生产界面位于 `client/web/`。
 
 ## Read When Needed
 
@@ -20,7 +20,10 @@ Qt 客户端负责 RTSP 视频播放、检测框叠加、报警展示、报警�
 
 - 不执行 YOLO 或 TensorRT 推理。
 - 不使用 WebSocket 接收视频帧。
+- 板载本地预览不回拉自身 RTSP；从统一端侧采集模块接收本地帧。
+- 不独立打开 `/dev/video1` 与推流进程竞争，摄像头必须由单一采集模块持有并分发。
 - 不直接修改服务器模型文件。
+- 不在板卡保存人脸 embedding 注册库；只显示服务器返回的最小必要结果。
 
 ## Expected Outputs
 
@@ -96,3 +99,27 @@ Status: in progress. `DetectionWebSocketClient` receives detection JSON on a bac
 - Add reconnect/backoff and visible status in a later pass.
 
 Status: in progress. `VideoFrameWorker` runs on `QThread`, reads frames through `RtspFrameReader`, and emits `QImage` frames to the UI thread for `VideoOverlayWidget`.
+
+## Phase 6H: Dual-view and frame alignment boundary
+
+- Left pane displays the latest source frame without detection overlays.
+- Right pane displays the cached frame matched to a detection and draws boxes.
+- Keep a bounded recent-frame cache and match by `pts_ms` first.
+- Treat frame sequence as a fallback only when source and detection paths share
+  the same sequence domain.
+- Map 320x240 analysis coordinates to the actual local display frame and then
+  into the right viewport.
+
+Status: implemented for the host path. The UI uses a horizontal `QSplitter`, a
+three-second/90-frame cache, PTS-first matching, and video/AI/cache status. The
+frame-alignment and offscreen dual-view probes pass.
+
+## Phase 6I: Video source abstraction
+
+- Keep the UI independent from RTSP or V4L2 acquisition details.
+- Use `HostRtspFrameSource` for no-board development and transport regression.
+- Use `BoardLocalFrameSource` only after the unified V4L2 capture owner exists.
+
+Status: interface and host RTSP implementation are complete.
+`BoardLocalFrameSource` intentionally returns an unsupported error in the host
+build; board V4L2 capture, ARMv7 packaging, and QPA integration remain pending.

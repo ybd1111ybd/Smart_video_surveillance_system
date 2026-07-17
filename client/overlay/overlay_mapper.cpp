@@ -60,7 +60,16 @@ std::vector<OverlayItem> buildOverlayItems(const DetectionMessage& message,
                                            OverlaySize viewport_size) {
     const OverlaySize frame_size{static_cast<double>(message.frame.width),
                                  static_cast<double>(message.frame.height)};
-    const OverlayRect video_rect = computeVideoPlacement(frame_size, viewport_size);
+    return buildOverlayItemsForDisplay(message, frame_size, viewport_size);
+}
+
+std::vector<OverlayItem> buildOverlayItemsForDisplay(
+    const DetectionMessage& message,
+    OverlaySize display_frame_size,
+    OverlaySize viewport_size) {
+    const OverlaySize analysis_frame_size{static_cast<double>(message.frame.width),
+                                          static_cast<double>(message.frame.height)};
+    const OverlayRect video_rect = computeVideoPlacement(display_frame_size, viewport_size);
     if (!hasPositiveArea(video_rect.width, video_rect.height)) {
         return {};
     }
@@ -68,7 +77,7 @@ std::vector<OverlayItem> buildOverlayItems(const DetectionMessage& message,
     std::vector<OverlayItem> items;
     items.reserve(message.objects.size());
     for (const auto& object : message.objects) {
-        const OverlayRect frame_rect = clampToFrame(object.bbox, frame_size);
+        const OverlayRect frame_rect = clampToFrame(object.bbox, analysis_frame_size);
         if (!hasPositiveArea(frame_rect.width, frame_rect.height)) {
             continue;
         }
@@ -78,7 +87,7 @@ std::vector<OverlayItem> buildOverlayItems(const DetectionMessage& message,
         item.class_id = object.class_id;
         item.class_name = object.class_name;
         item.confidence = object.confidence;
-        item.rect = mapToViewport(frame_rect, frame_size, video_rect);
+        item.rect = mapToViewport(frame_rect, analysis_frame_size, video_rect);
         items.push_back(item);
     }
     return items;
