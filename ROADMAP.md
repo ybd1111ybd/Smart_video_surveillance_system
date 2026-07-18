@@ -203,7 +203,7 @@
 
 ## Product Track: Behavior Guard
 
-- 唯一产品 profile 为 `behavior_guard`：i.MX6ULL 周期抓拍 JPEG，经持久离线队列上传。
+- 唯一产品 profile 为 `behavior_guard`：i.MX6ULL 连续发布已验证的 320x240@15 H.264，AI 服务器每 5 秒从 RTSP 取帧生成图片任务；板卡分时抓拍与持久队列保留为回退。
 - 图片 job API、Bearer 认证、幂等、JPEG 持久化和后台 worker 已完成。
 - 抽烟/打电话候选边界、时序触发与恢复规则已完成，真实模型适配待用户模型。
 - SQLite 行为观测与告警生命周期、REST 查询/确认、WebSocket 通知已完成。
@@ -211,5 +211,8 @@
 - REST/WebSocket v1 JSON 契约与前端共享解析器、契约探针已完成。
 - 浏览器看板的汇总、筛选、详情、证据图、确认处理和实时刷新已完成。
 - 浏览器 MediaMTX WebRTC 实时监控、可配置视频地址、证据照片 Canvas 检测框和无后端 demo 预览已完成。
-- 周期调度 wrapper 和 host dry-run 已完成，板卡安装及断网恢复验收待硬件。
+- 浏览器最新抓拍区域和 `analysis_jobs` 分页 API 已完成，可查看普通周期照片、任务状态和模型候选，不与告警记录混用。
+- 浏览器抓拍支持单张删除和安全批量清理；告警引用证据与运行中任务受保护，已删除任务的 JPEG 同步回收。
+- ADR 0009 连续流取帧已成为默认：640x480@8 软件 H.264 实机因约 3.7 fps 和严重延迟被拒绝，恢复 320x240@15 实时基线；服务端 5 秒取帧及生命周期管理已实现。ADR 0008 分时 1280x720 队列方案继续保留。
+- ADR 0010 WiFi生产传输代码已完成：ConnMan provisioning、DHCP自动连接、SysV启动、状态/服务器检查和无板探针通过；待上板验证无线驱动、吞吐、掉线恢复和重启。
 - 生产加固待后续：TLS、WebSocket 鉴权、RBAC、数据清理。

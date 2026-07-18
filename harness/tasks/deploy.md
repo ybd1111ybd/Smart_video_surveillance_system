@@ -22,17 +22,24 @@
 
 ## Current Runtime Notes
 
-- ADR 0006 defines one production profile: headless `behavior_guard` with periodic edge capture and AI Server REST/Web assets.
+- ADR 0006 defines one production profile: headless `behavior_guard`; ADR 0009 makes continuous validated 320x240@15 RTSP plus AI-server evidence sampling the default. VGA software H.264 was rejected after live latency testing.
 - Device tokens, user models, runtime images, and databases must remain outside Git.
 - `image_job_server`、SQLite 数据库和上传 JPEG 已落入 AI Server 部署边界；运行数据位于 `deploy/ai_server/data/` 并由 Git 忽略。
 - 图片任务服务默认开发端口为 8080，部署时必须设置 `SVSS_DEVICE_TOKEN`；公网部署还必须配置 HTTPS/WSS 终止。
 - 端侧 uploader 主机构建输出位于 `build/edge/edge/bin/`，避免 x86 文件污染 ARM 部署包；仅交叉编译时输出 `deploy/edge_imx6ull/bin/edge_image_uploader`。
 - uploader 从 root-owned `edge-upload.env` 读取 token 和端点，通过独立 `smart-video-edge-uploader` SysV 服务持续清空离线队列；官方 Poky SDK ARM 构建已完成，实机恢复测试待完成。
-- `edge_behavior_capture_scheduler` 已打包并支持 interval/once/dry-run；生产 SysV 安装和真实摄像头周期运行待板卡验证。
+- `rtsp_frame_sampler` 已打包到 AI Server，由 `scripts/start.sh`/`stop.sh` 管理 PID 和日志，默认每 5 秒从 `/live` 取一张 320x240 JPEG 提交本机任务 API。
+- `edge_behavior_capture_scheduler` 继续按 ADR 0008 打包为回退；启用时必须设置 `SVSS_STREAM_SAMPLER_ENABLED=0`，避免重复证据任务。
 - `image_job_server` 同时托管 `deploy/ai_server/web/`，HTTP 8080 提供 REST/静态资源，WebSocket 9000 提供结构化实时事件。
 - MediaMTX 需同时发布 RTSP 8554 和 WebRTC HTTP 8889；远程浏览器还需配置 ICE UDP 8189 及可达地址。
+- `deploy/system.sh` 统一提供 `start|stop|restart|status`；默认 `SVSS_BOARD_TIMESLICE_ENABLED=0`，启动 realtime/uploader 并明确停止 capture，证据由服务端 sampler 产生。设为 1 可恢复分时回退。
+- WiFi部署包含 `edge_wifi_manager`、`edge-wifi.env.example` 和 `smart-video-edge-wifi`；统一启动在 realtime 前启动 WiFi，统一停止默认保留 ConnMan 无线连接，避免远程维护链路被主动切断。
+- `edge_wifi_manager` 在重启 ConnMan 前显式拉起 `wlan0`，兼容板载 RTL8188EU 只有接口 UP 后才注册 WiFi technology 的行为。
+- 有线部署链路保持在线时，管理器会在限定时间内循环扫描、等待目标 service 出现并显式连接，避免 ConnMan 因 Ethernet 已在线而跳过无线 AutoConnect，或因重启后的枚举延迟错过连接。
+- WiFi 安装验收必须同时检查 `/etc/init.d/smart-video-edge-wifi` 和 runlevel 2-5 的 `S18` 链接；首次重启曾因只安装脚本、未注册 `update-rc.d` 而让 `S20` realtime 在无 WiFi 条件下启动。
+- WiFi 部署还必须安装 `edge_wifi_supervisor`；SysV 服务常驻管理该 supervisor，重复 start 不重置已连接链路，掉线后持续调用 manager 恢复。日志为 `/opt/smart_video/edge/logs/edge-wifi-supervisor.log`。
 - AI Server `scripts/start.sh`/`stop.sh` 已实现 PID 管理、环境文件、日志、数据库、图片目录和静态资源参数；不再是占位脚本。
-- 端侧提供 `smart-video-edge-capture` SysV 模板，与 uploader 服务分离管理周期抓拍和队列补传。
+- 端侧提供 `smart-video-edge-capture` SysV 模板，与 uploader 服务分离管理周期抓拍和队列补传；建议启动顺序为 realtime 20、uploader 21、capture 22。
 - AI Server 无需单独手工执行建表命令：启动时应用 SQLite 版本 1-3；`database/migrations/` 保留可审计 SQL，旧双 profile 表安全归档。
 
 - AI Server Docker Desktop 验证命令记录在 `deploy/ai_server/RUNBOOK.md`。

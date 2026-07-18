@@ -156,6 +156,34 @@ add_custom_target(ai_server_web ALL
     COMMENT "Packaging behavior dashboard"
 )
 
+set(AI_SERVER_STREAM_SAMPLER_SOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/rtsp_frame_sampler.sh"
+)
+set(AI_SERVER_STREAM_SAMPLER_DEPLOY
+    "${PROJECT_DEPLOY_DIR}/ai_server/bin/rtsp_frame_sampler"
+)
+
+add_custom_target(ai_server_runtime_scripts ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROJECT_DEPLOY_DIR}/ai_server/bin"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${AI_SERVER_STREAM_SAMPLER_SOURCE}"
+            "${AI_SERVER_STREAM_SAMPLER_DEPLOY}"
+    COMMAND chmod +x "${AI_SERVER_STREAM_SAMPLER_DEPLOY}"
+    BYPRODUCTS "${AI_SERVER_STREAM_SAMPLER_DEPLOY}"
+    DEPENDS "${AI_SERVER_STREAM_SAMPLER_SOURCE}"
+    COMMENT "Packaging RTSP frame sampler"
+    VERBATIM
+)
+
+add_custom_target(ai_server_rtsp_frame_sampler_probe
+    COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/rtsp_frame_sampler_probe.sh"
+    DEPENDS
+        "${AI_SERVER_STREAM_SAMPLER_SOURCE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/rtsp_frame_sampler_probe.sh"
+    COMMENT "Probing RTSP frame sampler multipart submission"
+    VERBATIM
+)
+
 add_executable(ai_server
     app/main.cpp
     alarm/roi_intrusion_rule.cpp

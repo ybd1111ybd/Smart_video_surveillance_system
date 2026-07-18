@@ -3,6 +3,57 @@
 This runbook assumes the AI server binary and TensorRT engine were built for the
 project TensorRT 8 Docker image.
 
+## Default Continuous-Stream Evidence Sampling
+
+ADR 0009 keeps the board publisher online and creates evidence on the AI
+server. The board publishes validated 320x240@15 H.264 to MediaMTX `/live`; the
+managed `rtsp_frame_sampler` reads one JPEG every five seconds and submits it to
+the local analysis API.
+
+Configure `config/behavior-server.env`:
+
+```sh
+SVSS_DEVICE_TOKEN=replace-with-a-local-secret
+SVSS_STREAM_SAMPLER_ENABLED=1
+SVSS_STREAM_RTSP_URL=rtsp://127.0.0.1:8554/live
+SVSS_STREAM_ANALYSIS_ENDPOINT=http://127.0.0.1:8080/api/v1/analysis/jobs
+SVSS_STREAM_SAMPLE_INTERVAL_SECONDS=5
+```
+
+Build and restart:
+
+```sh
+cmake --build build/server -j2
+deploy/ai_server/scripts/stop.sh
+deploy/ai_server/scripts/start.sh
+tail -f deploy/ai_server/logs/rtsp-frame-sampler.log
+```
+
+Both `image-job-server.pid` and `rtsp-frame-sampler.pid` must exist. The browser
+and sampler are independent MediaMTX readers, so sampling does not stop `/live`.
+Set `SVSS_STREAM_SAMPLER_ENABLED=0` only when using the retained ADR 0008 board
+time-sliced capture fallback.
+
+## Start Or Stop The Integrated System
+
+From WSL, manage the behavior server, MediaMTX and board realtime publisher as
+one unit:
+
+```bash
+cd ~/Smart_video_surveillance_system
+
+deploy/system.sh start
+deploy/system.sh status
+deploy/system.sh restart
+deploy/system.sh stop
+```
+
+The defaults match the current direct link (`169.254.238.47` host and
+`169.254.219.210` board). Copy `deploy/system.env.example` to
+`deploy/system.env` to override them; the local file is ignored by Git. Set
+`SVSS_BOARD_ENABLED=0` for host-only operation. The board package must exist at
+`/tmp/smart_video_edge`, and SSH public-key/no-password access must work.
+
 ## Shared Image Job API
 
 Build and verify the server-side still-image foundation:
@@ -89,12 +140,19 @@ docker run -d --name svss-mediamtx \
   -p 8554:8554 \
   -p 8889:8889 \
   -p 8189:8189/udp \
+  -e MTX_WEBRTCADDITIONALHOSTS=127.0.0.1 \
   bluenviron/mediamtx:latest
 ```
 
 The dashboard embeds the MediaMTX WebRTC player at
 `http://127.0.0.1:8889/live`. Open the dashboard preview without services at
 `client/web/preview.html`, or the running dashboard at `http://127.0.0.1:8080/`.
+The running dashboard's latest-captures section lists ordinary periodic jobs
+even when they do not create an alarm; thumbnails and full images use the same
+Bearer password as the REST API.
+The additional WebRTC host makes the Docker ICE candidate reachable from the
+browser on the same Windows machine. A remote dashboard must advertise its
+actual server address instead of `127.0.0.1`.
 
 ## Terminal 2: Push Synthetic RTSP Stream
 

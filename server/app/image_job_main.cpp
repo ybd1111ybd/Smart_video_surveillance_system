@@ -11,6 +11,8 @@
 #include "websocket/websocket_server.h"
 
 int main(int argc, char** argv) {
+    std::cout << std::unitbuf;
+    std::cerr << std::unitbuf;
     const std::string host = argc > 1 ? argv[1] : "127.0.0.1";
     const int port = argc > 2 ? std::stoi(argv[2]) : 8080;
     const std::string database_path =

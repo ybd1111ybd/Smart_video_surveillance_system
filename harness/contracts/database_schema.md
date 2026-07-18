@@ -46,6 +46,10 @@ upload updates its latest camera, last-seen time and online state.
 Append-only lifecycle records for `started`, `acknowledged`, and `recovered`.
 They reference the alarm and, when applicable, the evidence job.
 
+Deleting an alarm cascades only to `alarm_events`. Analysis jobs, normalized
+observations and JPEG files are intentionally retained for audit and later
+retention-policy cleanup.
+
 ## Integrity Rules
 
 - Foreign keys are enabled for every repository connection.

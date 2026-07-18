@@ -27,9 +27,10 @@ snapshot:
   upload_retry_max_seconds: 300
 
 realtime:
-  enabled: false
+  enabled: true
   width: 320
   height: 240
+  capture_fps: 15
   fps: 15
   encoder:
     codec: "h264"

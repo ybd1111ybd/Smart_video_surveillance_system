@@ -42,6 +42,10 @@ public:
     void stop();
     std::optional<SubmitAnalysisJobResult> submit(const CreateAnalysisJobRequest& request);
     std::optional<AnalysisJob> findById(std::int64_t job_id);
+    std::vector<AnalysisJob> listRecent(int limit, int offset);
+    AnalysisJobDeleteResult deleteById(std::int64_t job_id);
+    AnalysisJobsDeleteResult deleteUnprotectedTerminalJobs();
+    std::int64_t countJobs();
     std::string lastError() const;
 
 private:

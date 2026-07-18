@@ -4,6 +4,36 @@ This runbook validates the deploy package against the OV5640 board. Commands
 marked **WSL** run at the `ybd@ybd` prompt. Commands marked **board** run at the
 `root@ATK-IMX6U` prompt.
 
+## Default ADR 0009 Runtime
+
+The production default no longer pauses the publisher for evidence capture.
+The board continuously publishes the measured 320x240@15, 400 kb/s H.264
+profile. The AI server samples `/live` every five seconds. A live 640x480@8
+trial delivered only about 3.7 fps and severe accumulated latency, so it is not
+a supported profile on the current software-only board image.
+
+After copying the rebuilt deploy package to `/opt/smart_video/edge`, configure
+and restart on the **board**:
+
+```sh
+cp /opt/smart_video/edge/config/edge-realtime.env.example \
+  /opt/smart_video/edge/config/edge-realtime.env
+sed -i 's#^EDGE_RTSP_URL=.*#EDGE_RTSP_URL=rtsp://169.254.238.47:8554/live#' \
+  /opt/smart_video/edge/config/edge-realtime.env
+/etc/init.d/smart-video-edge-capture stop 2>/dev/null || true
+/etc/init.d/smart-video-edge-realtime restart
+tail -n 30 /opt/smart_video/edge/logs/edge-supervisor.log
+```
+
+Expected publisher text is `Publishing 320x240@15 H.264`. Verify that browser
+latency remains bounded while the browser and server sampler read concurrently.
+Smooth 640x480 requires a separate board-MJPEG/host-H.264 transcoding design;
+do not raise the current `libx264` profile back to VGA.
+
+The time-sliced sections below are retained as the ADR 0008 high-resolution and
+offline-queue fallback. Do not run `smart-video-edge-capture` while the AI
+server RTSP sampler is enabled, or duplicate analysis jobs will be generated.
+
 ## Build The Deploy Package
 
 Run host-only probes on **WSL**:
@@ -39,7 +69,68 @@ The build packages these files under `deploy/edge_imx6ull/bin/`:
 - `edge_capture_and_enqueue`
 - `edge_upload_daemon`
 - `edge_upload_supervisor`
+- `edge_behavior_capture_scheduler`
+- `edge_wifi_manager`
 - `camera_lock.sh`
+
+## WiFi Production Transport
+
+WiFi is the ADR 0010 production link. Keep Ethernet or serial connected during
+the first setup. The package contains `bin/edge_wifi_manager`,
+`bin/edge_wifi_supervisor`,
+`config/edge-wifi.env.example`, and `init.d/smart-video-edge-wifi`.
+
+On the **board**, create the local secret file without committing it:
+
+```sh
+cp /opt/smart_video/edge/config/edge-wifi.env.example \
+  /opt/smart_video/edge/config/edge-wifi.env
+chmod 600 /opt/smart_video/edge/config/edge-wifi.env
+vi /opt/smart_video/edge/config/edge-wifi.env
+```
+
+Set `EDGE_WIFI_SSID`, `EDGE_WIFI_PASSPHRASE`, and set
+`EDGE_WIFI_CHECK_HOST` to the Windows WLAN IPv4 address. Then install and test:
+
+```sh
+cp /opt/smart_video/edge/init.d/smart-video-edge-wifi /etc/init.d/
+chmod +x /opt/smart_video/edge/bin/edge_wifi_manager \
+  /opt/smart_video/edge/bin/edge_wifi_supervisor \
+  /etc/init.d/smart-video-edge-wifi
+/etc/init.d/smart-video-edge-wifi start
+/etc/init.d/smart-video-edge-wifi status
+update-rc.d smart-video-edge-wifi defaults 18
+find /etc/rc?.d -name '*smart-video-edge-wifi' -ls
+```
+
+Do not treat the init script's presence as boot registration. Before reboot,
+verify runlevels 2-5 contain `S18smart-video-edge-wifi`; realtime is registered
+at `S20` and otherwise starts without a WLAN transport.
+
+The manager writes `/var/lib/connman/svss-wifi.config` with mode 600, restarts
+ConnMan when recovery is required, enables WiFi, waits for DHCP, and checks the
+Windows host. The persistent supervisor retries link loss but does not restart
+WiFi when only the Windows host is offline. Repeated SysV starts are idempotent,
+and the stop action leaves WiFi enabled by default.
+
+Inspect persistent recovery with:
+
+```sh
+/etc/init.d/smart-video-edge-wifi status
+tail -n 50 /opt/smart_video/edge/logs/edge-wifi-supervisor.log
+```
+
+Update `/opt/smart_video/edge/config/edge-realtime.env` so `EDGE_RTSP_URL`
+targets the Windows WLAN address, for example:
+
+```sh
+EDGE_RTSP_URL=rtsp://192.168.1.100:8554/live
+```
+
+Do not use the WSL `eth1` address as the wireless RTSP destination. On Windows,
+Docker must publish TCP 8554 and the administrator firewall rule must allow the
+board WiFi address. Prefer a router DHCP reservation for the board instead of
+committing a site-specific static IP.
 
 ## Validate The Offline Upload Queue
 
@@ -180,6 +271,75 @@ file /tmp/edge-snapshot.jpg
 ```
 
 Snapshot and realtime modes use the same camera lock and cannot run together.
+Production periodic capture coordinates them by stopping realtime before the
+snapshot and restoring it afterward; it never opens `/dev/video1` twice.
+
+## Validate Time-Sliced Evidence Capture
+
+Install the realtime, uploader, and capture service files on **board** after
+copying the latest deploy package to `/opt/smart_video/edge`:
+
+```bash
+cp /opt/smart_video/edge/init.d/smart-video-edge-realtime /etc/init.d/
+cp /opt/smart_video/edge/init.d/smart-video-edge-uploader /etc/init.d/
+cp /opt/smart_video/edge/init.d/smart-video-edge-capture /etc/init.d/
+chmod +x /etc/init.d/smart-video-edge-*
+```
+
+The default `edge-upload.env.example` uses 1280x720 evidence frames and pauses
+the realtime SysV service around each capture. Copy it to `edge-upload.env`, set
+the real HTTP endpoint/token, and keep `edge-realtime.env` configured with the
+MediaMTX RTSP URL.
+
+Start realtime and run exactly one coordinated capture first:
+
+```bash
+/etc/init.d/smart-video-edge-realtime start
+cd /opt/smart_video/edge
+bin/edge_behavior_capture_scheduler --once --interval 30
+
+/etc/init.d/smart-video-edge-realtime status
+find /var/lib/smart_video/upload_queue/pending -maxdepth 2 -type f -ls
+tail -n 40 logs/edge-supervisor.log
+```
+
+Expected order is:
+
+```text
+realtime service running
+  -> stop supervisor and FFmpeg
+  -> camera lock released
+  -> capture 1280x720 JPEG and enqueue it
+  -> restart realtime service
+```
+
+The browser live video briefly disconnects while the camera changes resolution.
+MediaMTX keeps running and accepts the board publisher again after capture. The
+current embedded WebRTC player may require the dashboard's reconnect action if
+its existing reader session does not recover automatically. If capture fails,
+the scheduler still attempts to restore the previous realtime state. If
+realtime was stopped before the cycle, the scheduler leaves it stopped.
+
+After the one-shot check passes, start the continuous services:
+
+```bash
+/etc/init.d/smart-video-edge-uploader start
+/etc/init.d/smart-video-edge-capture start
+/etc/init.d/smart-video-edge-capture status
+tail -n 40 /opt/smart_video/edge/logs/edge-capture-scheduler.log
+```
+
+Choose the production interval after measuring the interruption on the board.
+The template remains at 5 seconds for behavior sampling, but a 15-30 second
+interval gives a less disruptive live preview during early validation.
+
+Register boot order only after the one-shot and outage-recovery checks pass:
+
+```bash
+update-rc.d smart-video-edge-realtime defaults 20
+update-rc.d smart-video-edge-uploader defaults 21
+update-rc.d smart-video-edge-capture defaults 22
+```
 
 ## Publish RTSP For 60 Seconds
 

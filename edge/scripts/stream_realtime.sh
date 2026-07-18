@@ -13,6 +13,7 @@ fi
 DEVICE="${EDGE_CAMERA_DEVICE:-/dev/video1}"
 WIDTH="${EDGE_REALTIME_WIDTH:-320}"
 HEIGHT="${EDGE_REALTIME_HEIGHT:-240}"
+CAPTURE_FPS="${EDGE_REALTIME_CAPTURE_FPS:-15}"
 FPS="${EDGE_REALTIME_FPS:-15}"
 BITRATE_KBPS="${EDGE_REALTIME_BITRATE_KBPS:-400}"
 GOP="${EDGE_REALTIME_GOP:-15}"
@@ -39,7 +40,8 @@ Options:
   --device PATH          V4L2 capture device (default: /dev/video1)
   --width PIXELS         Capture width (default: 320)
   --height PIXELS        Capture height (default: 240)
-  --fps FPS              Capture/output frame rate (default: 15)
+  --capture-fps FPS      V4L2 capture frame rate (default: 15)
+  --fps FPS              Encoded output frame rate (default: 15)
   --bitrate-kbps RATE    H.264 target bitrate in kb/s (default: 400)
   --gop FRAMES           H.264 keyframe interval (default: 15)
   --preset NAME          libx264 preset (default: ultrafast)
@@ -82,6 +84,11 @@ while [ "$#" -gt 0 ]; do
         --fps)
             require_value "$@"
             FPS="$2"
+            shift 2
+            ;;
+        --capture-fps)
+            require_value "$@"
+            CAPTURE_FPS="$2"
             shift 2
             ;;
         --bitrate-kbps)
@@ -171,6 +178,7 @@ validate_positive_uint() {
 
 validate_positive_uint width "$WIDTH"
 validate_positive_uint height "$HEIGHT"
+validate_positive_uint capture-fps "$CAPTURE_FPS"
 validate_positive_uint fps "$FPS"
 validate_positive_uint bitrate-kbps "$BITRATE_KBPS"
 validate_positive_uint gop "$GOP"
@@ -203,6 +211,7 @@ esac
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "device=$DEVICE"
     echo "size=${WIDTH}x${HEIGHT}"
+    echo "capture_fps=$CAPTURE_FPS"
     echo "fps=$FPS"
     echo "bitrate_kbps=$BITRATE_KBPS"
     echo "gop=$GOP"
@@ -310,12 +319,13 @@ printf '%s\n' "$$" > "$PID_FILE"
 set -- "$FFMPEG_BIN" \
     -hide_banner \
     -f v4l2 \
-    -framerate "$FPS" \
+    -framerate "$CAPTURE_FPS" \
     -video_size "${WIDTH}x${HEIGHT}" \
     -input_format yuyv422 \
     -i "$DEVICE" \
     -an \
     -vsync 0 \
+    -vf "fps=${FPS}" \
     -c:v libx264 \
     -preset "$PRESET" \
     -tune "$TUNE" \

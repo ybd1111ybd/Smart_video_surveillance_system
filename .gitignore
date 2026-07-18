@@ -21,6 +21,10 @@ deploy/ai_server/snapshots/*
 deploy/edge_imx6ull/snapshots/*
 deploy/ai_server/test_videos/*
 deploy/ai_server/data/*
+deploy/ai_server/config/behavior-server.env
+deploy/edge_imx6ull/config/edge-upload.env
+deploy/edge_imx6ull/config/edge-wifi.env
+deploy/system.env
 snapshots/
 
 # Model artifacts

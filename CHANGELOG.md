@@ -1,7 +1,36 @@
 # Changelog
 
+## 2026-07-19
+
+- Validated unattended board reboot recovery with the final WiFi supervisor deployment: SysV WiFi and realtime ordering, WLAN association, RTSP publishing, browser video, and server-side evidence sampling returned without manual intervention.
+- Diagnosed a post-recovery video outage as a host network change rather than a board failure: the board recovered on `10.132.143.0/24` while Windows/WSL moved to `192.168.0.0/24`, leaving the configured RTSP host unreachable; returning both endpoints to the same WLAN restored publishing.
+- Added persistent `edge_wifi_supervisor` recovery, an idempotent SysV WiFi service, protected handling of server-only outages, configurable check/retry intervals, deployment packaging, and a passing disconnect-recovery probe.
+- Recorded the first WiFi reboot failure: the init script was installed but lacked `update-rc.d` runlevel links, so `S20` realtime started without the intended `S18` WiFi dependency; registering WiFi and restoring the link allowed RTSP video to recover.
+
+## 2026-07-18
+
+- Changed dashboard static responses to `no-store, max-age=0` and added a handler probe proving `/` and cache-busted query URLs serve the same index, restoring `http://127.0.0.1:8080/` as the canonical browser entry.
+- Added a Chinese interview-style WiFi troubleshooting record covering RTL8188EU interface state, ConnMan registration, 2.4 GHz compatibility, wired-priority AutoConnect suppression, delayed service discovery, DHCP validation, SSH self-disruption, and the final recovery state machine.
+- Validated the board USB_HOST2 RTL8188EU adapter through association with `REDMIK80` and DHCP address `10.132.143.105/24`; changed the WiFi manager to raise `wlan0` before restarting ConnMan, retry service discovery after restart, and explicitly connect the target because wired bootstrap suppresses WiFi auto-connect.
+- Added ADR 0010 and a ConnMan-based board WiFi manager with protected provisioning, DHCP auto-connect, server reachability checks, SysV boot integration, unified lifecycle hooks, deployment templates, and a passing hardware-free probe.
+- Rejected the live 640x480@8 software H.264 profile after it delivered only about 3.7 fps and accumulated severe latency; restored the validated 320x240@15 profile while keeping uninterrupted server-side RTSP evidence sampling.
+- Added ADR 0009 and changed the default evidence path to continuous native 640x480 board streaming with 8 fps H.264 output and five-second AI-server RTSP frame sampling; retained ADR 0008 time-sliced 1280x720 capture as an explicit fallback.
+- Added the managed `rtsp_frame_sampler`, multipart probe, server PID/log lifecycle integration, and unified-system defaults that disable interruption-causing board capture.
+- Added authenticated single-capture deletion and safe bulk capture cleanup to the dashboard and analysis-job API; terminal jobs, cascaded observations, and JPEG files are removed while in-flight jobs and alarm evidence remain protected.
+
 ## 2026-07-17
 
+- Added authenticated analysis-job pagination and a responsive latest-captures dashboard section with protected thumbnails, full-image dialog, processing state, and clean/detected result labels.
+- Added ADR 0008 and a time-sliced edge capture coordinator that pauses the complete realtime service, captures and queues 1280x720 evidence, then restores the prior stream state even when capture fails; added a passing host state-machine probe and deployment runbook.
+- Added authenticated single/all alarm deletion, dashboard destructive-action confirmations, and safe alarm recreation when an active in-memory behavior outlives a deleted row.
+- Added explicit localhost WebRTC ICE advertisement to the MediaMTX Docker runbook for reliable browser playback through published port 8189/UDP.
+- Validated live OV5640 video from the ATK board through H.264/RTSP, MediaMTX WebRTC, and the production browser dashboard.
+- Added `deploy/system.sh` with start, stop, restart, status, Docker credential-helper discovery, MediaMTX readiness checks, and SSH-managed board lifecycle; complete SysV installs now start realtime, uploader, and time-sliced capture together with a realtime-only fallback.
+- Renamed dashboard authentication UI to access password and ignored local server/edge secret environment files.
+- Validated the official Poky uploader on ATK hardware with a real 1280x720 JPEG, persistent offline queueing, same-request recovery to HTTP 202/job 1, SQLite persistence, and browser evidence display.
+- Fixed dashboard hidden-state CSS and made authenticated evidence-image loading event-driven with visible decode/HTTP errors.
+- Changed the production dashboard to auto-select the first alarm, keep acknowledgement in the detail header, and version static assets to prevent stale browser code.
+- Changed the image-job HTTP listener to handle connections concurrently with bounded I/O timeouts, preventing browser preconnect sockets from blocking the dashboard and health API.
 - Required the existing behavior-server Bearer token during WebSocket upgrade, added browser token propagation and a socket-free authentication probe.
 - Added transactional SQLite schema registration with `schema_migrations` versions 1-3 and preserved superseded dual-profile jobs in a legacy archive table.
 - Added `devices` registration and append-only `alarm_events` for started, acknowledged, and recovered lifecycle changes.

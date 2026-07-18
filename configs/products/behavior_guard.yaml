@@ -12,12 +12,16 @@ edge:
     rtsp_publish_url: "rtsp://192.168.50.1:8554/live"
     width: 320
     height: 240
+    capture_fps: 15
     fps: 15
   periodic_capture:
+    strategy: "server_rtsp_sample"
+    pause_realtime: false
     interval_seconds: 5
-    width: 1280
-    height: 720
+    width: 320
+    height: 240
     jpeg_quality: 90
+    fallback_strategy: "time_sliced_1280x720"
   upload:
     endpoint: "http://192.168.50.1:8080/api/v1/analysis/jobs"
     token_env: "EDGE_DEVICE_TOKEN"

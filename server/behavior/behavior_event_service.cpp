@@ -27,16 +27,19 @@ bool BehaviorEventService::process(const BehaviorAnalysis& analysis) {
     for (const auto& transition : rule_.observe(analysis)) {
         auto alarm_id = repository_->activeAlarmId(analysis.device_id, analysis.camera_id,
                                                    transition.behavior_type);
+        bool started = false;
         if (transition.transition == BehaviorTransition::Started) {
-            alarm_id = repository_->createAlarm(analysis, transition);
-        } else if (transition.transition == BehaviorTransition::Ongoing && alarm_id) {
-            repository_->updateActiveAlarm(*alarm_id, analysis, transition.confidence);
+            if (alarm_id) repository_->updateActiveAlarm(*alarm_id, analysis, transition.confidence);
+            else { alarm_id = repository_->createAlarm(analysis, transition); started = true; }
+        } else if (transition.transition == BehaviorTransition::Ongoing) {
+            if (alarm_id) repository_->updateActiveAlarm(*alarm_id, analysis, transition.confidence);
+            else { alarm_id = repository_->createAlarm(analysis, transition); started = true; }
         } else if (transition.transition == BehaviorTransition::Recovered && alarm_id) {
             repository_->recoverAlarm(*alarm_id, analysis);
         }
-        if (publisher_ && alarm_id && transition.transition != BehaviorTransition::Ongoing) {
-            const char* lifecycle = transition.transition == BehaviorTransition::Started
-                                        ? "started" : "recovered";
+        if (publisher_ && alarm_id &&
+            (started || transition.transition == BehaviorTransition::Recovered)) {
+            const char* lifecycle = started ? "started" : "recovered";
             publisher_("{\"version\":\"1.0\",\"event_id\":\"alarm-" +
                        std::to_string(*alarm_id) + '-' + lifecycle +
                        "\",\"event_type\":\"alarm." + lifecycle +

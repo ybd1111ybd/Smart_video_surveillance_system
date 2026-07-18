@@ -194,6 +194,31 @@ bool SqliteBehaviorRepository::acknowledgeAlarm(std::int64_t id, const std::stri
     return true;
 }
 
+std::optional<std::int64_t> SqliteBehaviorRepository::deleteAlarm(std::int64_t id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    sqlite3_stmt* statement = nullptr;
+    if (sqlite3_prepare_v2(database_, "DELETE FROM behavior_alarms WHERE id=?;", -1,
+                           &statement, nullptr) != SQLITE_OK) {
+        setErrorLocked(sqlite3_errmsg(database_));
+        return std::nullopt;
+    }
+    sqlite3_bind_int64(statement, 1, id);
+    if (sqlite3_step(statement) != SQLITE_DONE) {
+        setErrorLocked(sqlite3_errmsg(database_));
+        sqlite3_finalize(statement);
+        return std::nullopt;
+    }
+    const auto deleted = static_cast<std::int64_t>(sqlite3_changes(database_));
+    sqlite3_finalize(statement);
+    return deleted;
+}
+
+std::optional<std::int64_t> SqliteBehaviorRepository::deleteAllAlarms() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!executeLocked("DELETE FROM behavior_alarms;")) return std::nullopt;
+    return static_cast<std::int64_t>(sqlite3_changes(database_));
+}
+
 std::string SqliteBehaviorRepository::listAlarmsJson(const std::string& type,
     const std::string& status, int limit, int offset) {
     std::lock_guard<std::mutex> lock(mutex_);

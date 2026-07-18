@@ -144,7 +144,12 @@ Phase 5: 跟踪、报警和 WebSocket（Phase 4 端侧采集、推流与可靠�
 - 已实现告警 REST API：汇总、设备列表、筛选列表、详情和确认处理；图片任务 API 保持幂等和受保护证据图读取。
 - 已接入 `behavior_result` 与 `behavior_alarm` WebSocket 广播，浏览器在实时事件后自动刷新并对新告警提示音提醒。
 - `behavior_guard` WebSocket 握手已强制复用 REST Bearer token：原生客户端使用 Authorization header，浏览器使用编码后的 `access_token` 查询参数；鉴权探针覆盖正确令牌、错误令牌和非法编码。
-- 已新增周期抓拍调度脚本 `edge_behavior_capture_scheduler`，支持间隔配置、单次执行和无需摄像头的 dry-run；实际抓拍与开机服务仍待上板验证。
+- HTTP 服务已改为并发处理浏览器连接并设置 15 秒读写期限，避免浏览器空闲预连接阻塞健康检查、静态资源和 API 请求。
+- 浏览器真实告警列表首次加载或筛选切换后会自动打开第一条记录，详情标题区始终提供可见的确认操作并明确显示已处理状态。
+- 前端显式强制 hidden 状态并使用受控 blob 图片加载事件，告警占位与详情不再同时显示，证据 JPEG 失败时会给出可诊断提示。
+- 浏览器认证交互统一使用“访问密码”文案，底层仍通过 Bearer token 传输；本地密钥环境文件已加入 Git 忽略规则。
+- 告警 API 和浏览器已支持单条删除与全部删除，删除级联生命周期事件但保留任务、观测和 JPEG；删除 active 告警后持续命中会重新创建告警。
+- 已新增周期抓拍调度脚本 `edge_behavior_capture_scheduler`，支持间隔配置、单次执行和无需摄像头的 dry-run；现已按 ADR 0008 加入 realtime 状态保存、停流、1280x720 抓拍入队和失败后恢复，开机服务与长期运行仍待上板验证。
 - 已通过行为规则、SQLite 生命周期、图片任务、HTTP 告警 REST、端边 multipart、离线队列、Shell 和浏览器 JavaScript 探针。
 - 已实现 SQLite `schema_migrations` 版本 1-3 和启动时事务迁移；旧双 profile `analysis_jobs` 自动归档为 `analysis_jobs_legacy_dual_profile`，不删除历史行。
 - 已注册 `devices` 和 `alarm_events`：上传自动更新设备状态，告警开始、确认和恢复均持久化事件历史。
@@ -157,15 +162,28 @@ Phase 5: 跟踪、报警和 WebSocket（Phase 4 端侧采集、推流与可靠�
 - 上传队列探针和 edge/server 跨端兼容探针通过，覆盖失败两次后恢复、request ID 保持、multipart 兼容和响应解析。
 - 已安装正点原子/NXP 出厂 Yocto SDK `4.1.15-2.1.0`，新增 `imx6ull-poky-sdk.cmake`，并使用 GCC 5.3 和配套 sysroot 成功交叉编译正式 uploader。
 - 正式 `edge_image_uploader` 已验证为 ARM ELF32/EABI5/hard-float 动态程序，解释器为 `/lib/ld-linux-armhf.so.3`，最高依赖 `GLIBC_2.4`、`GLIBCXX_3.4.21`，与出厂根文件系统匹配。
+- 官方 Poky uploader 已在 ATK 板卡直接运行并解析全部目标动态库；板卡完成 1280x720 YUYV 抓拍、78,284 字节 JPEG 转换和原子队列入队。
+- 已完成真实断网恢复上传：pending 任务保留原 request ID 和 JPEG，服务器恢复后返回 HTTP 202/job 1，上传器以退出码 0 清空 pending。
+- 已使用真实板卡证据照片通过 mock 行为边界生成 SQLite 抽烟告警，浏览器正式模式成功显示告警详情、证据图、检测框和确认处理操作。
+- 已完成真实浏览器视频闭环：OV5640 由板卡以 320x240@15 fps H.264 发布到 MediaMTX `/live`，Docker WebRTC 通过 8889/8189 转换后在行为告警网页正常播放。
+- 浏览器正式入口统一为 `http://127.0.0.1:8080/`；静态 HTML/JS/CSS 使用 `no-store, max-age=0`，`/` 与带缓存破坏查询参数的入口由探针验证返回同一页面，避免旧失败页面迫使用户保留 `?ui=...`。
+- 已新增 `GET /api/v1/analysis/jobs?limit=&offset=` 只读分页接口和浏览器“最新抓拍”区域：通过 Bearer 认证加载最近周期 JPEG 缩略图与原图，显示设备、拍摄时间、处理状态及行为候选；普通无告警照片与告警记录保持分离。
+- 已为“最新抓拍”增加单张删除和“清除全部”：只回收已结束且未被告警引用的 analysis job、级联行为观测和 JPEG；排队/分析中的任务拒绝删除，告警证据返回 409 或在批量清理中保留。
+- 已新增跨端统一启停脚本 `deploy/system.sh`，支持启动、停止、重启和状态查询行为服务、MediaMTX 与板卡边缘栈；完整 SysV 安装时管理 realtime/uploader/capture，未安装时回退临时 realtime-only，并在部分启动失败时回收已启动组件。
+- 已接受 ADR 0008 并实现端侧分时证据抓拍：周期调度器只在 realtime 原本运行时停止完整 SysV supervisor/FFmpeg，等待摄像头锁释放，抓取 1280x720 JPEG 入队，然后恢复原推流状态；抓拍失败恢复、原停流状态保持和 dry-run 主机探针均通过。
+- 已接受 ADR 0009，将生产默认切换为不中断的连续流与服务端取帧。640x480@8 软件 H.264 实机仅向读者交付约 3.7 fps 且延迟严重，已拒绝该配置；默认恢复已验证的 320x240@15、约 400 kb/s，AI 服务器每 5 秒从同一 RTSP 路径取一张 JPEG。ADR 0008 分时 1280x720 抓拍与持久上传队列完整保留为可选回退。
+- 已新增 `rtsp_frame_sampler`、启停/PID/日志管理和无 RTSP 依赖的 multipart 探针；统一启动默认关闭板卡 capture 服务并启用服务端取帧。
+- 已接受 ADR 0010，将 WiFi 定为板卡生产通信链路：新增 ConnMan provisioning 管理器、root-only 配置模板、DHCP/AutoConnect、服务器连通性检查、SysV 开机服务和主机探针；USB_HOST2 RTL8188EU 已连接 `REDMIK80` 并通过 DHCP 获得 `10.132.143.105/24`。实机确认该驱动要求先拉起接口再重启 ConnMan，且有线已连接时需显式请求目标 WiFi service，管理器已覆盖这两个时序。
 
 ## Not Started
 
-- 尚未完成端侧实时流与高分辨率抓拍的统一摄像头 owner 实机实现。
+- 端侧默认为连续 320x240@15 RTSP 与服务端周期取帧；需完成无分时抓拍条件下的浏览器连续性和长时间稳定性验收。
 - 尚未实现 COCO GT 框可视化对比和完整 ByteTrack Kalman/Hungarian 后端；`behavior_guard` 图片告警持久化和生命周期已完成。
 - 尚未实现 Qt WebSocket/RTSP 自动重连；双栏状态栏已有最小视频、AI 和缓存状态。
 - 尚未实现 ADR 0004 的统一采集双分支、ARMv7 Qt 交叉编译、板载显示后端适配和本地预览帧叠框。
-- 端侧认证上传、离线队列和周期调度已完成主机实现及官方 SDK ARM 交叉编译，尚未在板卡验证实际抓拍、服务安装、断网堆积和恢复补传。
-- 浏览器视频与照片框层代码已完成；板卡当前 realtime/snapshot 仍互斥，二者同时运行需要统一 V4L2 采集双分支、短暂停流抓拍或服务器从 RTSP 抽帧，待上板选型验证。
+- 端侧认证上传、单次真实抓拍入队和断网恢复补传已通过板卡验证，并作为 ADR 0008 回退保留；默认连续流方案不提供板卡断网图片队列，这是用不中断预览换取的明确取舍。
+- 浏览器视频与照片框层代码已完成；默认照片来自服务端对 `/live` 的 320x240 周期取帧，不再为抓拍停止板卡推流。
+- WiFi程序与部署包已完成，板载 RTL8188EU、ConnMan、DHCP、ICMP、SSH、显式连接和常驻 `edge_wifi_supervisor` 已实机验证；热点断开后 supervisor 自动恢复 `10.132.143.105/24`。最终完整板卡重启已验证 `S18` WiFi、`S20` realtime、RTSP、网页视频和服务端取帧无人干预恢复。一次视频未恢复曾定位为电脑切换到其他网段，回到同一热点后恢复；功能闭环当前只缺真实抽烟/打电话模型，长时间丢包与生产加固归入后续验收。
 - 尚未接入用户提供的抽烟/打电话模型；需要确认模型格式、类别索引、输出张量、阈值和预处理，再替换 `MockAnalysisPipeline`。
 - 服务端已支持 schema 版本迁移、中断任务恢复和 WebSocket token 鉴权；生产化仍缺 TLS/反向代理、用户权限和数据保留清理任务。
 
@@ -181,4 +199,4 @@ Phase 5: 跟踪、报警和 WebSocket（Phase 4 端侧采集、推流与可靠�
 
 ## Next Recommended Step
 
-下一步分两条：拿到模型后实现 `BehaviorModelAdapter` 并用真实样本校准抽烟/打电话阈值；拿到板卡后部署 uploader 和周期调度器，验收实际抓拍、断网队列及恢复补传。其余主机侧 MVP 已完成。
+下一步分三条：拿到模型后实现 `BehaviorModelAdapter`；板卡恢复后部署 `edge-wifi.env` 并验证 WiFi 开机/断线重连及 RTSP；保持 320x240@15 连续流与服务端 5 秒取帧。高清实时流需另行验证板卡 MJPEG、主机 H.264 转码方案。

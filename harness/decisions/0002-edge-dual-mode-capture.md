@@ -49,3 +49,6 @@ The edge uses two mutually exclusive camera modes:
 - MediaMTX disconnect/recovery is validated: the edge wrapper restored the
   publisher automatically, Qt decoded 60 frames afterward, and graceful stop
   removed the PID file and camera lock.
+- ADR 0008 now defines the production coordination policy: periodically stop
+  the full realtime service, capture and enqueue 1280x720 evidence, and restore
+  realtime only when it was previously active.

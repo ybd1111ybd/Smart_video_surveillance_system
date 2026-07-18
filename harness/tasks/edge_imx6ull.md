@@ -2,7 +2,7 @@
 
 ## Scope
 
-端侧负责 `behavior_guard` 周期照片采集、认证上传、离线队列和设备守护，不执行 AI 推理，也不部署生产 Qt。
+端侧默认负责 `behavior_guard` 320x240@15 连续 H.264 发布和设备守护，不执行 AI 推理，也不部署生产 Qt。周期照片由 AI 服务器从 RTSP 取帧；端侧分时抓拍、认证上传和离线队列作为回退保留。
 
 目标端侧设备为 ATK-IMX6U（i.MX6ULL），摄像头为 OV5640。板卡已可用，当前正在验证真实采集、编码和推流链路。
 
@@ -46,13 +46,13 @@
 - Encoding result: `libx264` ultrafast/zerolatency at 640x480@30 fps runs at only `0.426x` (about 13 output fps, 221 duplicate frames out of 300) and is not real-time capable.
 - Hardware encoder inventory: no `/dev/mxc_vpu` or `/dev/vpu`, and no GStreamer `v4l2h264enc`, `imxvpuenc_h264`, or `vpuenc_h264`; the current image exposes no H.264 hardware encoder path.
 - Validated software baseline: YUYV 320x240@15 fps to `libx264` ultrafast/zerolatency, Constrained Baseline, about 400 kb/s, GOP 15, no B-frames; 150 frames ran at 15 fps and `1.02x` with no duplicates or drops.
-- Accepted design: high-resolution 2592x1944 JPEG snapshot is the default mode and 320x240@15 fps H.264 is optional; modes must coordinate exclusive access to `/dev/video1`.
+- Current default design: the board continuously publishes the validated 320x240@15, 400 kb/s H.264 profile and the server samples evidence from RTSP. A 640x480@8 trial delivered only about 3.7 fps with severe latency and is rejected. Manual 2592x1944 and time-sliced 1280x720 capture remain fallback modes.
 - Snapshot implementation: `edge/scripts/capture_snapshot.sh` validates parameters and raw size, converts YUYV with FFmpeg, cleans temporary files, and atomically publishes the JPEG.
 - Local validation: shell syntax, CMake packaging, direct dry-run, and deploy-launcher dry-run pass; expected 2592x1944 YUYV size is 10077696 bytes.
 - Board validation: one 2592x1944 capture produced a 1523217-byte baseline JPEG in 6.130 seconds; high-resolution capture ran at about 4-7 fps despite the 15 fps request.
 - Host inspection: the 2592x1944 frame has no tearing, row corruption, or cropping, but the indoor sample is noisy, slightly blue-purple, and soft; useful 5MP detail still needs a well-lit text-chart and focus test.
 - Camera coordination: snapshot and realtime modes share an atomic directory lock with owner PID/mode metadata and stale-lock recovery.
-- Realtime implementation: `edge_stream_realtime` publishes the validated 320x240@15 fps H.264 baseline to an explicit upstream RTSP URL with PID cleanup, TERM/INT handling, TCP/UDP selection, finite-duration tests, and reconnect retries.
+- Realtime implementation: `edge_stream_realtime` defaults to the measured 320x240@15, 400 kb/s H.264 profile with explicit RTSP URL, PID cleanup, signal handling and reconnect retries. VGA H.264 is not viable on the current software-only board image.
 - Deploy integration: `start.sh realtime` and `stop.sh` are packaged; the RTSP URL has no unsafe default and must come from `--rtsp-url` or `EDGE_RTSP_URL`.
 - Local validation: syntax, argument rejection, normal cleanup, bounded retries, lock contention, PID stop, CMake packaging, and deploy dry-runs pass.
 - End-to-end validation: the board published H.264 to MediaMTX for 60 seconds; the Qt RTSP probe consumed 150 consecutive 320x240 RGB24 frames (230400 bytes each), and runtime PID/lock cleanup passed.
@@ -63,10 +63,16 @@
 - Shared uploader: host implementation provides raw HTTP multipart without runtime curl/libcurl, Bearer token, persistent bounded queue, exponential retry, permanent-failure isolation, and `enqueue/drain/run` commands.
 - Capture integration: `edge_capture_and_enqueue` captures a JPEG, preserves one request ID in queue metadata, and removes only the temporary staging copy after atomic enqueue.
 - Upload supervision: `edge_upload_daemon` and `smart-video-edge-uploader` provide continuous SysV-managed drain using root-owned `edge-upload.env`.
-- Cross-build status: the official ATK/NXP Poky 4.1.15-2.1.0 SDK is installed and the GCC 5.3 ARMv7 hard-float uploader build passes. Board execution and recovery validation remain pending.
-- Periodic scheduler: `edge_behavior_capture_scheduler` supports configurable interval, one-shot operation, and host dry-run; board service installation remains pending.
+- Cross-build status: the official ATK/NXP Poky 4.1.15-2.1.0 SDK uploader runs on the board with the expected ARMv7 hard-float loader and libraries.
+- Upload validation: a real 1280x720 capture produced a 78,284-byte JPEG, entered the persistent queue, survived server unavailability, then uploaded with the same request ID as HTTP 202/job 1 and cleared pending state.
+- Dashboard validation: the real board JPEG reached SQLite and the browser evidence view; mock smoking output supplied the temporary classification and bbox until the user model is integrated.
+- Browser video validation: the board realtime profile published OV5640 H.264 to MediaMTX `/live`, and the production dashboard displayed it through WebRTC with localhost ICE advertisement.
+- Periodic scheduler: `edge_behavior_capture_scheduler` supports configurable interval, one-shot operation, host dry-run, and ADR 0008 time slicing. It records realtime state, stops the complete SysV realtime service, waits for the camera lock, captures/enqueues 1280x720 evidence, and restores realtime even after capture failure. The state-machine probe passes; board interruption timing, SysV installation, reboot, multi-job outage and long-run validation remain pending.
+- Default evidence path: AI-server `rtsp_frame_sampler` reads `/live` every five seconds and submits a 320x240 JPEG without opening `/dev/video1` or stopping the publisher. ADR 0008 must only be enabled together with disabling this sampler.
+- WiFi deployment: `edge_wifi_manager` handles protected ConnMan provisioning, interface bring-up, delayed service discovery, explicit association, DHCP and host checks. `edge_wifi_supervisor` persists after boot, retries when the interface loses IPv4, preserves WiFi during server-only outages and makes repeated SysV starts safe over wireless SSH. USB_HOST2 RTL8188EU association, disconnect recovery, DHCP lease `10.132.143.105/24` and unattended reboot-to-RTSP recovery are validated.
 
 ## Hardware Validation Queue
 
 - On-board SysV start/pull, wrapper SIGKILL restart, stop, stale-state recovery, and `update-rc.d` registration validation.
-- Deploy the official-SDK `edge_image_uploader`, verify its loader on the board, then validate server-offline queue persistence and automatic drain after recovery.
+- Deploy the restored 320x240 realtime script/config under `/opt`, keep the capture SysV service stopped, and validate browser and sampler as concurrent readers. Evaluate 640x480 MJPEG plus host H.264 transcoding separately.
+- WiFi reboot auto-connect, Windows reachability, RTSP and hotspot disconnect/reconnect recovery are complete. Run long-duration throughput/loss soak testing and prefer a DHCP reservation for stable addressing.

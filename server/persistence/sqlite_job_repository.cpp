@@ -173,6 +173,129 @@ std::optional<AnalysisJob> SqliteJobRepository::findByRequest(
     return findByRequestLocked(device_id, request_id);
 }
 
+std::vector<AnalysisJob> SqliteJobRepository::listRecent(int limit, int offset) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<AnalysisJob> jobs;
+    const std::string sql = std::string(kSelectColumns) +
+                            "ORDER BY id DESC LIMIT ? OFFSET ?;";
+    sqlite3_stmt* statement = nullptr;
+    if (sqlite3_prepare_v2(database_, sql.c_str(), -1, &statement, nullptr) != SQLITE_OK) {
+        setLastErrorLocked(sqlite3_errmsg(database_));
+        return jobs;
+    }
+    sqlite3_bind_int(statement, 1, limit);
+    sqlite3_bind_int(statement, 2, offset);
+    while (sqlite3_step(statement) == SQLITE_ROW) jobs.push_back(readJob(statement));
+    sqlite3_finalize(statement);
+    return jobs;
+}
+
+AnalysisJobDeleteResult SqliteJobRepository::deleteById(std::int64_t job_id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AnalysisJobDeleteResult result;
+    static constexpr const char* kInspect =
+        "SELECT image_path, status, "
+        "EXISTS(SELECT 1 FROM behavior_alarms "
+        "       WHERE first_job_id = analysis_jobs.id OR latest_job_id = analysis_jobs.id), "
+        "EXISTS(SELECT 1 FROM alarm_events WHERE job_id = analysis_jobs.id) "
+        "FROM analysis_jobs WHERE id = ?;";
+    sqlite3_stmt* statement = nullptr;
+    if (sqlite3_prepare_v2(database_, kInspect, -1, &statement, nullptr) != SQLITE_OK) {
+        setLastErrorLocked(sqlite3_errmsg(database_));
+        return result;
+    }
+    sqlite3_bind_int64(statement, 1, job_id);
+    const int inspect_result = sqlite3_step(statement);
+    if (inspect_result == SQLITE_DONE) {
+        sqlite3_finalize(statement);
+        result.status = AnalysisJobDeleteStatus::NotFound;
+        return result;
+    }
+    if (inspect_result != SQLITE_ROW) {
+        setLastErrorLocked(sqlite3_errmsg(database_));
+        sqlite3_finalize(statement);
+        return result;
+    }
+    result.image_path = columnText(statement, 0);
+    const auto status = parseStatus(reinterpret_cast<const char*>(sqlite3_column_text(statement, 1)));
+    const bool protected_job = sqlite3_column_int(statement, 2) != 0 ||
+                               sqlite3_column_int(statement, 3) != 0;
+    sqlite3_finalize(statement);
+    if (status == AnalysisJobStatus::Queued || status == AnalysisJobStatus::Running) {
+        result.status = AnalysisJobDeleteStatus::NotTerminal;
+        return result;
+    }
+    if (protected_job) {
+        result.status = AnalysisJobDeleteStatus::Protected;
+        return result;
+    }
+
+    if (sqlite3_prepare_v2(database_, "DELETE FROM analysis_jobs WHERE id = ?;", -1,
+                           &statement, nullptr) != SQLITE_OK) {
+        setLastErrorLocked(sqlite3_errmsg(database_));
+        return result;
+    }
+    sqlite3_bind_int64(statement, 1, job_id);
+    const bool deleted = sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(database_) == 1;
+    if (!deleted) setLastErrorLocked(sqlite3_errmsg(database_));
+    sqlite3_finalize(statement);
+    result.status = deleted ? AnalysisJobDeleteStatus::Deleted : AnalysisJobDeleteStatus::Failed;
+    return result;
+}
+
+AnalysisJobsDeleteResult SqliteJobRepository::deleteUnprotectedTerminalJobs() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AnalysisJobsDeleteResult result;
+    static constexpr const char* kTerminal = "status IN ('completed','failed','expired')";
+    static constexpr const char* kProtected =
+        "(EXISTS(SELECT 1 FROM behavior_alarms "
+        "         WHERE first_job_id = analysis_jobs.id OR latest_job_id = analysis_jobs.id) "
+        " OR EXISTS(SELECT 1 FROM alarm_events WHERE job_id = analysis_jobs.id))";
+    if (!executeLocked("BEGIN IMMEDIATE;")) return result;
+
+    const std::string count_sql = std::string("SELECT COUNT(*) FROM analysis_jobs WHERE ") +
+                                  kTerminal + " AND " + kProtected + ";";
+    sqlite3_stmt* statement = nullptr;
+    if (sqlite3_prepare_v2(database_, count_sql.c_str(), -1, &statement, nullptr) != SQLITE_OK ||
+        sqlite3_step(statement) != SQLITE_ROW) {
+        setLastErrorLocked(sqlite3_errmsg(database_));
+        if (statement != nullptr) sqlite3_finalize(statement);
+        executeLocked("ROLLBACK;");
+        return result;
+    }
+    result.protected_count = sqlite3_column_int64(statement, 0);
+    sqlite3_finalize(statement);
+
+    const std::string select_sql = std::string("SELECT image_path FROM analysis_jobs WHERE ") +
+                                   kTerminal + " AND NOT " + kProtected + ";";
+    if (sqlite3_prepare_v2(database_, select_sql.c_str(), -1, &statement, nullptr) != SQLITE_OK) {
+        setLastErrorLocked(sqlite3_errmsg(database_));
+        executeLocked("ROLLBACK;");
+        return result;
+    }
+    while (sqlite3_step(statement) == SQLITE_ROW) {
+        result.image_paths.push_back(columnText(statement, 0));
+    }
+    sqlite3_finalize(statement);
+
+    const std::string delete_sql = std::string("DELETE FROM analysis_jobs WHERE ") +
+                                   kTerminal + " AND NOT " + kProtected + ";";
+    if (!executeLocked(delete_sql.c_str())) {
+        executeLocked("ROLLBACK;");
+        result.image_paths.clear();
+        return result;
+    }
+    result.deleted = sqlite3_changes(database_);
+    if (!executeLocked("COMMIT;")) {
+        executeLocked("ROLLBACK;");
+        result.deleted = 0;
+        result.image_paths.clear();
+        return result;
+    }
+    result.ok = true;
+    return result;
+}
+
 bool SqliteJobRepository::setImagePath(std::int64_t job_id, const std::string& image_path) {
     std::lock_guard<std::mutex> lock(mutex_);
     static constexpr const char* kSql =
@@ -245,10 +368,14 @@ std::int64_t SqliteJobRepository::countJobs() {
     std::lock_guard<std::mutex> lock(mutex_);
     sqlite3_stmt* statement = nullptr;
     if (sqlite3_prepare_v2(database_, "SELECT COUNT(*) FROM analysis_jobs;", -1,
-                           &statement, nullptr) != SQLITE_OK) return -1;
+                           &statement, nullptr) != SQLITE_OK) {
+        setLastErrorLocked(sqlite3_errmsg(database_));
+        return -1;
+    }
     const std::int64_t count = sqlite3_step(statement) == SQLITE_ROW
                                    ? sqlite3_column_int64(statement, 0)
                                    : -1;
+    if (count < 0) setLastErrorLocked(sqlite3_errmsg(database_));
     sqlite3_finalize(statement);
     return count;
 }

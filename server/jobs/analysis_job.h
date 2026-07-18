@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace svss {
 
@@ -53,6 +54,28 @@ struct NewAnalysisJob {
     std::string profile;
     std::string captured_at;
     std::string trigger;
+};
+
+enum class AnalysisJobDeleteStatus {
+    Deleted,
+    NotFound,
+    Protected,
+    NotTerminal,
+    Failed,
+};
+
+struct AnalysisJobDeleteResult {
+    AnalysisJobDeleteStatus status = AnalysisJobDeleteStatus::Failed;
+    std::string image_path;
+    bool file_cleanup_failed = false;
+};
+
+struct AnalysisJobsDeleteResult {
+    bool ok = false;
+    std::int64_t deleted = 0;
+    std::int64_t protected_count = 0;
+    std::int64_t file_cleanup_failed = 0;
+    std::vector<std::string> image_paths;
 };
 
 }  // namespace svss

@@ -1,5 +1,6 @@
 #include "http/image_job_http_server.h"
 
+#include <chrono>
 #include <charconv>
 #include <cctype>
 #include <cstdint>
@@ -9,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 #include <boost/asio.hpp>
@@ -33,6 +35,8 @@ using tcp = net::ip::tcp;
 
 using StringRequest = ImageJobStringRequest;
 using StringResponse = ImageJobStringResponse;
+
+constexpr auto kConnectionTimeout = std::chrono::seconds(15);
 
 StringResponse jsonResponse(http::status status, unsigned version, const std::string& body) {
     StringResponse response{status, version};
@@ -60,6 +64,36 @@ StringResponse errorResponse(http::status status, unsigned version, const std::s
         "\",\"message\":\"" + jsonEscape(message) + "\",\"data\":null}");
 }
 
+void serveConnection(tcp::socket socket,
+                     std::shared_ptr<AnalysisJobService> service,
+                     std::string device_token,
+                     std::size_t max_image_bytes,
+                     std::shared_ptr<SqliteBehaviorRepository> behavior_repository,
+                     std::string web_root) {
+    beast::tcp_stream stream(std::move(socket));
+    beast::flat_buffer buffer;
+    http::request_parser<http::string_body> parser;
+    parser.body_limit(max_image_bytes + 64 * 1024);
+    beast::error_code error;
+
+    stream.expires_after(kConnectionTimeout);
+    http::read(stream, buffer, parser, error);
+    stream.expires_after(kConnectionTimeout);
+    if (error) {
+        auto response = errorResponse(
+            error == http::error::body_limit ? http::status::payload_too_large
+                                             : http::status::bad_request,
+            11, "invalid_request", error.message());
+        http::write(stream, response, error);
+    } else {
+        auto response = handleImageJobRequest(parser.get(), service, device_token,
+                                              max_image_bytes, behavior_repository,
+                                              web_root);
+        http::write(stream, response, error);
+    }
+    stream.socket().shutdown(tcp::socket::shutdown_send, error);
+}
+
 StringResponse fileResponse(unsigned version, const std::string& path,
                             const std::string& content_type) {
     std::ifstream input(path, std::ios::binary);
@@ -68,7 +102,9 @@ StringResponse fileResponse(unsigned version, const std::string& path,
     StringResponse response{http::status::ok, version};
     response.set(http::field::server, "svss-image-job-server");
     response.set(http::field::content_type, content_type);
-    response.set(http::field::cache_control, "no-cache");
+    response.set(http::field::cache_control, "no-store, max-age=0");
+    response.set(http::field::pragma, "no-cache");
+    response.set(http::field::expires, "0");
     response.body() = std::string(std::istreambuf_iterator<char>(input), {});
     response.prepare_payload();
     return response;
@@ -147,11 +183,29 @@ std::string jobJson(const AnalysisJob& job) {
            << "\",\"completed_at\":";
     if (job.completed_at.empty()) output << "null";
     else output << '"' << jsonEscape(job.completed_at) << '"';
+    output << ",\"image_url\":";
+    if (job.image_path.empty()) output << "null";
+    else output << "\"/api/v1/analysis/jobs/" << job.id << "/image\"";
     output << ",\"result\":" << (job.result_json.empty() ? "null" : job.result_json)
            << ",\"error_message\":";
     if (job.error_message.empty()) output << "null";
     else output << '"' << jsonEscape(job.error_message) << '"';
     output << '}';
+    return output.str();
+}
+
+std::string jobPageJson(const std::vector<AnalysisJob>& jobs, int limit, int offset,
+                        std::int64_t total) {
+    std::ostringstream output;
+    output << "{\"items\":[";
+    for (std::size_t index = 0; index < jobs.size(); ++index) {
+        if (index != 0) output << ',';
+        output << jobJson(jobs[index]);
+    }
+    output << "],\"pagination\":{\"limit\":" << limit
+           << ",\"offset\":" << offset
+           << ",\"count\":" << jobs.size()
+           << ",\"total\":" << total << "}}";
     return output.str();
 }
 
@@ -296,6 +350,43 @@ ImageJobStringResponse handleImageJobRequest(
     if (request.method() == http::verb::post && target == "/api/v1/analysis/jobs") {
         return handleCreate(request, service, max_image_bytes);
     }
+    if (request.method() == http::verb::delete_ && path == "/api/v1/analysis/jobs") {
+        const auto result = service->deleteUnprotectedTerminalJobs();
+        if (!result.ok) {
+            return errorResponse(http::status::internal_server_error, request.version(),
+                                 "job_delete_failed", service->lastError());
+        }
+        std::ostringstream output;
+        output << "{\"deleted\":" << result.deleted
+               << ",\"protected\":" << result.protected_count
+               << ",\"file_cleanup_failed\":" << result.file_cleanup_failed << '}';
+        return successResponse(http::status::ok, request.version(), output.str(),
+                               "terminal captures cleared");
+    }
+    if (request.method() == http::verb::get && path == "/api/v1/analysis/jobs") {
+        const auto query = queryParameters(target);
+        int limit = 8;
+        int offset = 0;
+        try {
+            if (query.count("limit")) limit = std::stoi(query.at("limit"));
+            if (query.count("offset")) offset = std::stoi(query.at("offset"));
+        } catch (const std::exception&) {
+            return errorResponse(http::status::bad_request, request.version(), "invalid_query",
+                                 "limit and offset must be integers");
+        }
+        if (limit < 1 || limit > 100 || offset < 0) {
+            return errorResponse(http::status::bad_request, request.version(), "invalid_query",
+                                 "limit must be 1-100 and offset must be non-negative");
+        }
+        const auto total = service->countJobs();
+        if (total < 0) {
+            return errorResponse(http::status::internal_server_error, request.version(),
+                                 "job_list_failed", service->lastError());
+        }
+        return successResponse(http::status::ok, request.version(),
+                               jobPageJson(service->listRecent(limit, offset), limit, offset,
+                                           total));
+    }
 
     if (behavior_repository) {
         if (request.method() == http::verb::get && path == "/api/v1/dashboard/summary") {
@@ -303,6 +394,16 @@ ImageJobStringResponse handleImageJobRequest(
         }
         if (request.method() == http::verb::get && path == "/api/v1/devices") {
             return successResponse(http::status::ok, request.version(), behavior_repository->devicesJson());
+        }
+        if (request.method() == http::verb::delete_ && path == "/api/v1/alarms") {
+            const auto deleted = behavior_repository->deleteAllAlarms();
+            if (!deleted) {
+                return errorResponse(http::status::internal_server_error, request.version(),
+                                     "alarm_delete_failed", behavior_repository->lastError());
+            }
+            return successResponse(http::status::ok, request.version(),
+                                   "{\"deleted\":" + std::to_string(*deleted) + "}",
+                                   "all alarms deleted");
         }
         if (request.method() == http::verb::get && path == "/api/v1/alarms") {
             const auto query = queryParameters(target);
@@ -339,6 +440,19 @@ ImageJobStringResponse handleImageJobRequest(
             const auto alarm_id = parsePositiveInteger(suffix);
             if (!alarm_id) return errorResponse(http::status::bad_request, request.version(),
                                                 "invalid_alarm_id", "alarm ID is invalid");
+            if (request.method() == http::verb::delete_ && !acknowledge) {
+                const auto deleted = behavior_repository->deleteAlarm(*alarm_id);
+                if (!deleted) {
+                    return errorResponse(http::status::internal_server_error, request.version(),
+                                         "alarm_delete_failed", behavior_repository->lastError());
+                }
+                if (*deleted == 0) {
+                    return errorResponse(http::status::not_found, request.version(),
+                                         "alarm_not_found", "alarm does not exist");
+                }
+                return successResponse(http::status::ok, request.version(),
+                                       "{\"deleted\":1}", "alarm deleted");
+            }
             if (request.method() == http::verb::post && acknowledge) {
                 std::string note;
                 std::string parse_error;
@@ -362,8 +476,9 @@ ImageJobStringResponse handleImageJobRequest(
     }
 
     static const std::string prefix = "/api/v1/analysis/jobs/";
-    if (request.method() == http::verb::get && target.rfind(prefix, 0) == 0) {
-        std::string suffix = target.substr(prefix.size());
+    if ((request.method() == http::verb::get || request.method() == http::verb::delete_) &&
+        path.rfind(prefix, 0) == 0) {
+        std::string suffix = path.substr(prefix.size());
         bool image_request = false;
         if (suffix.size() > 6 && suffix.compare(suffix.size() - 6, 6, "/image") == 0) {
             image_request = true;
@@ -373,6 +488,36 @@ ImageJobStringResponse handleImageJobRequest(
         if (!job_id) {
             return errorResponse(http::status::bad_request, request.version(), "invalid_job_id",
                                  "job ID must be a positive integer");
+        }
+        if (request.method() == http::verb::delete_) {
+            if (image_request) {
+                return errorResponse(http::status::method_not_allowed, request.version(),
+                                     "method_not_allowed", "image route cannot be deleted directly");
+            }
+            const auto result = service->deleteById(*job_id);
+            switch (result.status) {
+                case AnalysisJobDeleteStatus::Deleted:
+                    return successResponse(
+                        http::status::ok, request.version(),
+                        "{\"deleted\":1,\"file_cleanup_failed\":" +
+                            std::string(result.file_cleanup_failed ? "1" : "0") + "}",
+                        "capture deleted");
+                case AnalysisJobDeleteStatus::NotFound:
+                    return errorResponse(http::status::not_found, request.version(),
+                                         "job_not_found", "analysis job does not exist");
+                case AnalysisJobDeleteStatus::Protected:
+                    return errorResponse(http::status::conflict, request.version(),
+                                         "job_in_use",
+                                         "capture is retained as alarm evidence");
+                case AnalysisJobDeleteStatus::NotTerminal:
+                    return errorResponse(http::status::conflict, request.version(),
+                                         "job_not_terminal",
+                                         "queued or running capture cannot be deleted");
+                case AnalysisJobDeleteStatus::Failed:
+                    return errorResponse(http::status::internal_server_error,
+                                         request.version(), "job_delete_failed",
+                                         service->lastError());
+            }
         }
         const auto job = service->findById(*job_id);
         if (!job) {
@@ -423,24 +568,8 @@ bool ImageJobHttpServer::run() {
         while (true) {
             tcp::socket socket(io_context);
             acceptor.accept(socket);
-            beast::flat_buffer buffer;
-            http::request_parser<http::string_body> parser;
-            parser.body_limit(max_image_bytes_ + 64 * 1024);
-            beast::error_code error;
-            http::read(socket, buffer, parser, error);
-            if (error) {
-                auto response = errorResponse(
-                    error == http::error::body_limit ? http::status::payload_too_large
-                                                     : http::status::bad_request,
-                    11, "invalid_request", error.message());
-                http::write(socket, response, error);
-            } else {
-                auto response = handleImageJobRequest(parser.get(), service_, device_token_,
-                                                      max_image_bytes_, behavior_repository_,
-                                                      web_root_);
-                http::write(socket, response, error);
-            }
-            socket.shutdown(tcp::socket::shutdown_send, error);
+            std::thread(serveConnection, std::move(socket), service_, device_token_,
+                        max_image_bytes_, behavior_repository_, web_root_).detach();
         }
     } catch (const std::exception& error) {
         last_error_ = error.what();

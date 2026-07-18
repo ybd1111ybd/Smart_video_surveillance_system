@@ -38,7 +38,7 @@ Deploy artifacts live in `deploy/edge_imx6ull/`, `deploy/ai_server/`, and `deplo
 Do not send real-time video frames over WebSocket.
 Video transport is RTSP/H.264.
 Detection, alarm, and heartbeat messages use WebSocket/JSON.
-i.MX6ULL handles H.264 streaming, periodic evidence capture, durable upload queueing, and watchdog only.
-The AI server handles smoking/phone-call inference, temporal rules, alarm storage, APIs, and events.
+i.MX6ULL continuously publishes H.264 and runs the watchdog; time-sliced capture and durable upload queueing remain fallback paths.
+The AI server samples RTSP evidence frames and handles smoking/phone-call inference, temporal rules, alarm storage, APIs, and events.
 The production product is the headless `behavior_guard` profile with a browser dashboard.
 Qt and host RTSP playback are retained only as historical development/test paths.

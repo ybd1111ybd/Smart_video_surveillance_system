@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>行为告警中心</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20260718-8">
 </head>
 <body>
   <header class="topbar">
@@ -36,11 +36,20 @@
       <div><span>打电话</span><strong id="phoneCount">0</strong></div>
     </section>
 
+    <section class="capture-monitor" aria-label="最新抓拍">
+      <div class="section-heading">
+        <div><h2>最新抓拍</h2><p>板卡周期上传的高清照片与分析状态</p></div>
+        <div class="capture-heading-actions"><span id="captureCount" class="capture-count">0 张</span><button id="clearCapturesButton" type="button" class="danger">清除全部</button></div>
+      </div>
+      <div id="captureGrid" class="capture-grid" aria-live="polite"></div>
+    </section>
+
     <section class="toolbar">
       <label>行为<select id="typeFilter"><option value="">全部</option><option value="smoking">抽烟</option><option value="phone_call">打电话</option></select></label>
       <label>状态<select id="statusFilter"><option value="">全部</option><option value="active">待处理</option><option value="acknowledged">已确认</option><option value="recovered">已恢复</option></select></label>
       <button id="refreshButton" type="button">刷新</button>
-      <button id="tokenButton" type="button" class="secondary">访问令牌</button>
+      <button id="deleteAllButton" type="button" class="danger">全部删除</button>
+      <button id="tokenButton" type="button" class="secondary">访问密码</button>
     </section>
 
     <section class="workspace">
@@ -51,7 +60,14 @@
       <aside class="detail-panel">
         <div id="emptyDetail" class="empty-detail">选择一条告警查看检测结果</div>
         <div id="alarmDetail" hidden>
-          <div class="detail-title"><div><span id="detailType" class="badge"></span><h2 id="detailDevice"></h2></div><span id="detailStatus" class="status"></span></div>
+          <div class="detail-title">
+            <div><span id="detailType" class="badge"></span><h2 id="detailDevice"></h2></div>
+            <div class="detail-actions">
+              <span id="detailStatus" class="status"></span>
+              <button id="ackButton" type="button" class="primary">确认处理</button>
+              <button id="deleteAlarmButton" type="button" class="danger">删除</button>
+            </div>
+          </div>
           <div id="evidence" class="evidence"><img id="detailImage" alt="告警证据图"><canvas id="evidenceOverlay"></canvas></div>
           <div id="detectionSummary" class="detection-summary"></div>
           <dl>
@@ -61,16 +77,16 @@
             <div><dt>累计命中</dt><dd id="detailOccurrences"></dd></div>
           </dl>
           <label class="note-label">处理备注<textarea id="ackNote" rows="3" maxlength="500"></textarea></label>
-          <button id="ackButton" type="button" class="primary">确认处理</button>
         </div>
       </aside>
     </section>
   </main>
 
-  <dialog id="tokenDialog"><form method="dialog"><h2>访问令牌</h2><label>Bearer Token<input id="tokenInput" type="password" autocomplete="off"></label><div class="dialog-actions"><button value="cancel" class="secondary">取消</button><button id="saveToken" value="default" class="primary">保存</button></div></form></dialog>
+  <dialog id="tokenDialog"><form method="dialog"><h2>访问密码</h2><label>密码<input id="tokenInput" type="password" autocomplete="current-password"></label><div class="dialog-actions"><button value="cancel" class="secondary">取消</button><button id="saveToken" value="default" class="primary">登录</button></div></form></dialog>
   <dialog id="videoDialog"><form method="dialog"><h2>实时视频地址</h2><label>MediaMTX WebRTC Player URL<input id="videoUrlInput" type="url" placeholder="http://127.0.0.1:8889/live"></label><div class="dialog-actions"><button value="cancel" class="secondary">取消</button><button id="saveVideoUrl" value="default" class="primary">连接</button></div></form></dialog>
+  <dialog id="captureDialog" class="capture-dialog"><form method="dialog"><div class="capture-dialog-heading"><div><h2 id="captureDialogTitle">抓拍详情</h2><p id="captureDialogMeta"></p></div><div class="capture-dialog-actions"><button id="deleteCaptureButton" type="button" class="danger">删除抓拍</button><button value="cancel" class="secondary">关闭</button></div></div><div class="capture-dialog-image"><img id="captureDialogImage" alt="周期抓拍原图"></div><div id="captureDialogResult" class="detection-summary"></div></form></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="api_contract.js"></script>
-  <script src="app.js"></script>
+  <script src="api_contract.js?v=20260718-8"></script>
+  <script src="app.js?v=20260718-8"></script>
 </body>
 </html>

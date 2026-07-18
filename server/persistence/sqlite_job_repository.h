@@ -28,6 +28,9 @@ public:
     std::optional<AnalysisJob> findById(std::int64_t job_id);
     std::optional<AnalysisJob> findByRequest(const std::string& device_id,
                                              const std::string& request_id);
+    std::vector<AnalysisJob> listRecent(int limit, int offset);
+    AnalysisJobDeleteResult deleteById(std::int64_t job_id);
+    AnalysisJobsDeleteResult deleteUnprotectedTerminalJobs();
     bool setImagePath(std::int64_t job_id, const std::string& image_path);
     bool markRunning(std::int64_t job_id);
     bool markCompleted(std::int64_t job_id, const std::string& result_json);

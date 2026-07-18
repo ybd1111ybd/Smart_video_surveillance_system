@@ -12,11 +12,21 @@
 
 ## Network Rules
 
-- 周期 JPEG 使用认证 HTTP multipart 上传。
+- Production board transport is WiFi. The board publishes to the Windows WLAN IPv4 address exposing MediaMTX TCP 8554; it must not target a WSL-only address. Direct Ethernet IPv4LL remains the provisioning/recovery path.
+- Board WiFi credentials live only in root-owned `/opt/smart_video/edge/config/edge-wifi.env`; ConnMan provisioning uses DHCP and AutoConnect. Prefer a router DHCP reservation for stable board addressing.
+- The board USB_HOST2 adapter uses the vendor RTL8188EU driver. `wlan0` must be raised before ConnMan restarts, otherwise ConnMan exposes only Ethernet and `connmanctl enable wifi` fails because no WiFi technology exists.
+- During Ethernet bootstrap, ConnMan can leave a provisioned WiFi idle because wired service is already online, and target service enumeration can lag behind a ConnMan restart. The WiFi manager retries scanning/service discovery and explicitly connects the configured SSID before waiting for DHCP; the first validated wireless lease was `10.132.143.105/24`.
+- WiFi recovery is now validated through ICMP and SSH. Do not restart ConnMan from the only WiFi-carried management session; retain Ethernet `169.254.219.210` or serial access during provisioning and recovery tests.
+- Installing `/etc/init.d/smart-video-edge-wifi` is insufficient: deployment must verify `update-rc.d` created `S18` links in runlevels 2-5 before reboot. The first reboot started `S20` realtime without WiFi until this registration was repaired.
+- `smart-video-edge-wifi` now manages a persistent `edge_wifi_supervisor`. It retries when `wlan0` has no IPv4 address, keeps the link intact when only the Windows host check fails, and treats repeated `start` calls as idempotent so WiFi-carried orchestration does not restart ConnMan.
+- A healthy board WLAN does not guarantee RTSP reachability: Windows/WSL once moved from the board hotspot subnet to `192.168.0.0/24` while `EDGE_RTSP_URL` still targeted `10.132.143.222`. Always verify both endpoints share a routable network and prefer fixed router DHCP reservations over a roaming phone hotspot.
+- 默认周期证据由 AI 服务器从 RTSP 解码 JPEG 后提交本机认证 HTTP API；板卡 multipart 上传是 ADR 0008 回退路径。
 - 行为结果和告警事件使用 WebSocket/JSON。
 - WebSocket 不传输实时视频帧。
-- `behavior_guard` 板卡无 Qt，同时提供低分辨率 RTSP 实时流和周期 JPEG 证据上传；浏览器显示实时流与 REST/WebSocket 告警结果。
+- `behavior_guard` 板卡无 Qt，默认连续发布已验证的 320x240@15 RTSP；浏览器经 WebRTC 播放，AI 服务器每 5 秒从同一路径取帧形成证据任务。
 - `behavior_guard` 浏览器实时画面由板卡 RTSP `/live` 经 MediaMTX 转为 WebRTC，默认播放器地址为 `http://<ai_server_host>:8889/live`；WebSocket 不承载视频。
+- Docker Desktop 本机浏览器联调时，MediaMTX 发布 `8554/tcp`、`8889/tcp` 和 `8189/udp`，并设置 `MTX_WEBRTCADDITIONALHOSTS=127.0.0.1` 生成可达的本机 ICE candidate。
+- 联调总入口为 `deploy/system.sh start|stop|restart|status`；默认通过 SSH 管理 `169.254.219.210:/tmp/smart_video_edge`，需要其他地址时复制 `deploy/system.env.example` 为被 Git 忽略的 `deploy/system.env`。默认启动 realtime/uploader、停止 capture 并启用服务器 sampler；`SVSS_BOARD_TIMESLICE_ENABLED=1` 才切换为 realtime/uploader/capture 分时栈并强制关闭 sampler。缺少服务时回退为临时 realtime-only。
 
 ## Current Status
 
@@ -30,7 +40,7 @@
 
 `image_job_server` 同时启动 WebSocket 9000 并托管 `deploy/ai_server/web/`。
 浏览器使用 sessionStorage 保存开发 Bearer token，通过 REST 加载告警与证据图，
-通过 WebSocket 接收结构化刷新通知。生产部署必须增加 HTTPS/WSS、WebSocket 鉴权和 RBAC。
+通过带 token 的 WebSocket 接收结构化刷新通知。生产部署仍必须增加 HTTPS/WSS 和 RBAC。
 启动入口为 `deploy/ai_server/scripts/start.sh`，读取
 `deploy/ai_server/config/behavior-server.env`；示例位于同目录的 `.example` 文件。
 服务器启动时自动执行 SQLite schema 版本 1-3 事务迁移。旧双 profile 任务表只重命名
@@ -41,7 +51,7 @@
 队列、总任务/字节上限、持久化指数退避和永久失败隔离。主机构建产物只用于探针并
 保留在 `build/edge/edge/bin/`；只有 ARM 交叉构建才允许把 uploader 写入
 `deploy/edge_imx6ull/bin/`。官方 Poky 4.1.15-2.1.0 SDK 已安装，并已生成 GCC 5.3
-ARMv7 hard-float uploader；尚未完成上板运行和断网恢复验证。
+ARMv7 hard-float uploader；已完成板卡运行、1280x720 JPEG 入队和单任务断网恢复上传验证。
 `edge_upload_supervisor` 在 uploader 异常退出后重新拉起进程，但对配置错误退出码 2
 停止重启；空队列轮询不持续写日志。
 
@@ -50,11 +60,13 @@ OV5640 CSI 采集节点为 `/dev/video1` (`mx6s-csi`)，并已验证 WSL2 主机
 直连网络和 SSH 登录。当前 `169.254.0.0/16` 地址由链路本地机制自动生成，
 不作为部署默认值。
 
-端侧默认运行模式为 2592x1944 YUYV 单帧抓拍并转 JPEG，通过
-`deploy/edge_imx6ull/scripts/start.sh snapshot` 启动。可选实时模式通过
-`deploy/edge_imx6ull/scripts/start.sh realtime --rtsp-url <url>` 启动，已验证
-软编码基线为 320x240@15 fps、约 400 kb/s。两种模式通过共享锁
-互斥访问 `/dev/video1`。
+端侧手工抓拍模式支持最高已验证的 2592x1944 YUYV 单帧转 JPEG，通过
+`deploy/edge_imx6ull/scripts/start.sh snapshot` 启动。生产默认按 ADR 0009 由
+`realtime` 唯一占用 `/dev/video1`，按已验证的 320x240@15、约 400 kb/s 连续发布。
+640x480@8 软件 H.264 实机只交付约 3.7 fps 且出现严重累积延迟，已从默认配置撤回。
+AI 服务器 `rtsp_frame_sampler` 默认每 5 秒取一帧并
+提交本机 analysis job API，不停止 publisher。ADR 0008 的 1280x720 分时抓拍、
+认证上传和离线队列继续保留，但必须关闭服务端 sampler 后才可启用。
 实机 2592x1944 单帧抓拍总耗时约 6.130 秒，高分辨率采集实际约
 4-7 fps；配置中 `requested_fps: 15` 是传感器请求值，不是已保证的实际帧率。
 实机 realtime 闭环已通过 60 秒验证：板卡向 MediaMTX `/live` 发布 H.264，
@@ -63,6 +75,8 @@ Windows 宿主机需允许板卡地址访问 TCP 8554；当前规则仅限
 `169.254.219.210`，链路本地地址变化后必须更新。
 MediaMTX 停止/重启测试已确认端侧 realtime wrapper 会自动恢复 publisher；
 恢复后 Qt probe 解码 60 帧，`stop.sh` 优雅停止和 PID/摄像头锁清理通过。
+真实板卡 `/live` 现已进一步通过 Docker MediaMTX WebRTC 在生产浏览器看板播放成功；
+本机联调使用 `MTX_WEBRTCADDITIONALHOSTS=127.0.0.1` 和 8189/UDP 端口映射。
 ATK Yocto 镜像使用 SysVinit，默认 runlevel 5，提供 `start-stop-daemon` 和
 `update-rc.d`，不提供 systemd。主服务入口为
 `deploy/edge_imx6ull/init.d/smart-video-edge-realtime`，运行
@@ -102,6 +116,10 @@ supervisor 会拉起新 wrapper，新 wrapper 会终止孤立 FFmpeg 并回收�
 - AI server detection snapshots are JPEG files written under `deploy/ai_server/snapshots/` when detections exist.
 - AI server WebSocket endpoint: `ws://0.0.0.0:9000`, client test endpoint: `ws://127.0.0.1:9000`.
 - Edge scheduler: `deploy/edge_imx6ull/bin/edge_behavior_capture_scheduler`.
+- Default edge strategy: continuous 320x240@15 H.264; server samples one RTSP
+  frame every 5 seconds.
+- Fallback scheduler: pause RTSP, capture/enqueue one 1280x720 JPEG, then
+  restore the previous realtime state.
 
 ## Simulation Source
 
@@ -122,6 +140,8 @@ containerized FFmpeg and AI Server access RTSP through
 
 - `deploy/edge_imx6ull/scripts/start.sh`
 - `deploy/edge_imx6ull/scripts/stop.sh`
+- `deploy/edge_imx6ull/bin/edge_wifi_manager`
+- `deploy/edge_imx6ull/init.d/smart-video-edge-wifi`
 - `deploy/ai_server/scripts/start.sh`
 - `deploy/ai_server/scripts/stop.sh`
 - `deploy/qt_client/scripts/start.sh`
@@ -133,9 +153,11 @@ Current edge start modes:
 - `deploy/edge_imx6ull/scripts/start.sh realtime --rtsp-url rtsp://<server-ip>:8554/live`
 - `deploy/edge_imx6ull/scripts/start.sh realtime --rtsp-url rtsp://<server-ip>:8554/live --duration 60`
 - `deploy/edge_imx6ull/scripts/start.sh snapshot-enqueue [snapshot options]`
+- `deploy/edge_imx6ull/scripts/start.sh capture-scheduler --once --interval 30`
 - `deploy/edge_imx6ull/scripts/start.sh upload-drain --endpoint http://<server-ip>:8080/api/v1/analysis/jobs`
 - `deploy/edge_imx6ull/scripts/start.sh upload-run --endpoint http://<server-ip>:8080/api/v1/analysis/jobs`
 - `deploy/edge_imx6ull/scripts/stop.sh`
+- `deploy/ai_server/bin/rtsp_frame_sampler` (managed by AI server start/stop)
 
 Current Qt client start modes:
 

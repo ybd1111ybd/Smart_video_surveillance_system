@@ -9,11 +9,13 @@ export EDGE_CAMERA_LOCK_DIR EDGE_REALTIME_PID_FILE
 
 usage() {
     cat <<'EOF'
-Usage: start.sh <snapshot|snapshot-enqueue|realtime|upload-enqueue|upload-drain|upload-run> [mode options]
+Usage: start.sh <wifi|snapshot|snapshot-enqueue|capture-scheduler|realtime|upload-enqueue|upload-drain|upload-run> [mode options]
 
 Modes:
+  wifi        Provision and connect wlan0 through ConnMan
   snapshot    Capture one high-resolution JPEG (default)
   snapshot-enqueue  Capture one JPEG and atomically add it to the upload queue
+  capture-scheduler Periodically pause realtime, capture a JPEG, and resume realtime
   realtime    Publish low-resolution H.264 to an upstream RTSP server
   upload-enqueue  Atomically add an existing JPEG to the offline upload queue
   upload-drain    Attempt each due upload once
@@ -22,6 +24,15 @@ EOF
 }
 
 case "$MODE" in
+    wifi)
+        shift || true
+        WIFI_BIN="${BASE_DIR}/bin/edge_wifi_manager"
+        if [ ! -x "$WIFI_BIN" ]; then
+            echo "Missing WiFi manager: $WIFI_BIN" >&2
+            exit 1
+        fi
+        exec "$WIFI_BIN" start "$@"
+        ;;
     snapshot)
         shift || true
         SNAPSHOT_BIN="${BASE_DIR}/bin/edge_capture_snapshot"
@@ -52,6 +63,15 @@ case "$MODE" in
             exit 1
         fi
         exec "$CAPTURE_QUEUE_BIN" "$@"
+        ;;
+    capture-scheduler)
+        shift || true
+        SCHEDULER_BIN="${BASE_DIR}/bin/edge_behavior_capture_scheduler"
+        if [ ! -x "$SCHEDULER_BIN" ]; then
+            echo "Missing capture scheduler: $SCHEDULER_BIN" >&2
+            exit 1
+        fi
+        exec "$SCHEDULER_BIN" "$@"
         ;;
     upload-enqueue|upload-drain|upload-run)
         UPLOAD_COMMAND="${MODE#upload-}"

@@ -77,6 +77,15 @@ set(EDGE_UPLOAD_SUPERVISOR_SOURCE
 set(EDGE_BEHAVIOR_SCHEDULER_SOURCE
     "${CMAKE_CURRENT_SOURCE_DIR}/scripts/behavior_capture_scheduler.sh"
 )
+set(EDGE_WIFI_MANAGER_SOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wifi_manager.sh"
+)
+set(EDGE_WIFI_SUPERVISOR_SOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/wifi_supervisor.sh"
+)
+set(EDGE_WIFI_CONFIG_SOURCE
+    "${CMAKE_SOURCE_DIR}/configs/edge-wifi.env.example"
+)
 set(EDGE_CAPTURE_SNAPSHOT_DEPLOY
     "${PROJECT_DEPLOY_DIR}/edge_imx6ull/bin/edge_capture_snapshot"
 )
@@ -100,6 +109,18 @@ set(EDGE_UPLOAD_SUPERVISOR_DEPLOY
 )
 set(EDGE_BEHAVIOR_SCHEDULER_DEPLOY
     "${PROJECT_DEPLOY_DIR}/edge_imx6ull/bin/edge_behavior_capture_scheduler"
+)
+set(EDGE_WIFI_MANAGER_DEPLOY
+    "${PROJECT_DEPLOY_DIR}/edge_imx6ull/bin/edge_wifi_manager"
+)
+set(EDGE_WIFI_SUPERVISOR_DEPLOY
+    "${PROJECT_DEPLOY_DIR}/edge_imx6ull/bin/edge_wifi_supervisor"
+)
+set(EDGE_WIFI_CONFIG_DEPLOY
+    "${PROJECT_DEPLOY_DIR}/edge_imx6ull/config/edge-wifi.env.example"
+)
+set(EDGE_WIFI_INIT_DEPLOY
+    "${PROJECT_DEPLOY_DIR}/edge_imx6ull/init.d/smart-video-edge-wifi"
 )
 
 add_custom_target(edge_scripts ALL
@@ -129,6 +150,17 @@ add_custom_target(edge_scripts ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${EDGE_BEHAVIOR_SCHEDULER_SOURCE}"
             "${EDGE_BEHAVIOR_SCHEDULER_DEPLOY}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${EDGE_WIFI_MANAGER_SOURCE}"
+            "${EDGE_WIFI_MANAGER_DEPLOY}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${EDGE_WIFI_SUPERVISOR_SOURCE}"
+            "${EDGE_WIFI_SUPERVISOR_DEPLOY}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+            "${PROJECT_DEPLOY_DIR}/edge_imx6ull/config"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${EDGE_WIFI_CONFIG_SOURCE}"
+            "${EDGE_WIFI_CONFIG_DEPLOY}"
     COMMAND chmod +x
             "${EDGE_CAPTURE_SNAPSHOT_DEPLOY}"
             "${EDGE_STREAM_REALTIME_DEPLOY}"
@@ -137,6 +169,9 @@ add_custom_target(edge_scripts ALL
             "${EDGE_UPLOAD_DAEMON_DEPLOY}"
             "${EDGE_UPLOAD_SUPERVISOR_DEPLOY}"
             "${EDGE_BEHAVIOR_SCHEDULER_DEPLOY}"
+            "${EDGE_WIFI_MANAGER_DEPLOY}"
+            "${EDGE_WIFI_SUPERVISOR_DEPLOY}"
+            "${EDGE_WIFI_INIT_DEPLOY}"
     BYPRODUCTS
             "${EDGE_CAPTURE_SNAPSHOT_DEPLOY}"
             "${EDGE_STREAM_REALTIME_DEPLOY}"
@@ -146,6 +181,9 @@ add_custom_target(edge_scripts ALL
             "${EDGE_UPLOAD_DAEMON_DEPLOY}"
             "${EDGE_UPLOAD_SUPERVISOR_DEPLOY}"
             "${EDGE_BEHAVIOR_SCHEDULER_DEPLOY}"
+            "${EDGE_WIFI_MANAGER_DEPLOY}"
+            "${EDGE_WIFI_SUPERVISOR_DEPLOY}"
+            "${EDGE_WIFI_CONFIG_DEPLOY}"
     DEPENDS
             "${EDGE_CAPTURE_SNAPSHOT_SOURCE}"
             "${EDGE_STREAM_REALTIME_SOURCE}"
@@ -155,6 +193,39 @@ add_custom_target(edge_scripts ALL
             "${EDGE_UPLOAD_DAEMON_SOURCE}"
             "${EDGE_UPLOAD_SUPERVISOR_SOURCE}"
             "${EDGE_BEHAVIOR_SCHEDULER_SOURCE}"
+            "${EDGE_WIFI_MANAGER_SOURCE}"
+            "${EDGE_WIFI_SUPERVISOR_SOURCE}"
+            "${EDGE_WIFI_CONFIG_SOURCE}"
+            "${EDGE_WIFI_INIT_DEPLOY}"
     COMMENT "Packaging edge runtime scripts"
     VERBATIM
 )
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_custom_target(edge_behavior_capture_scheduler_probe
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/behavior_capture_scheduler_probe.sh"
+        DEPENDS
+            "${EDGE_BEHAVIOR_SCHEDULER_SOURCE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/behavior_capture_scheduler_probe.sh"
+        COMMENT "Probing coordinated realtime pause and snapshot capture"
+        VERBATIM
+    )
+
+    add_custom_target(edge_wifi_manager_probe
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/wifi_manager_probe.sh"
+        DEPENDS
+            "${EDGE_WIFI_MANAGER_SOURCE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/wifi_manager_probe.sh"
+        COMMENT "Probing ConnMan WiFi provisioning and status checks"
+        VERBATIM
+    )
+
+    add_custom_target(edge_wifi_supervisor_probe
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/wifi_supervisor_probe.sh"
+        DEPENDS
+            "${EDGE_WIFI_SUPERVISOR_SOURCE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/wifi_supervisor_probe.sh"
+        COMMENT "Probing persistent WiFi disconnect recovery"
+        VERBATIM
+    )
+endif()

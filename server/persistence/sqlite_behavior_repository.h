@@ -30,6 +30,8 @@ public:
                            double confidence);
     bool recoverAlarm(std::int64_t alarm_id, const BehaviorAnalysis& analysis);
     bool acknowledgeAlarm(std::int64_t alarm_id, const std::string& note);
+    std::optional<std::int64_t> deleteAlarm(std::int64_t alarm_id);
+    std::optional<std::int64_t> deleteAllAlarms();
 
     std::string listAlarmsJson(const std::string& type, const std::string& status,
                                int limit, int offset);

@@ -87,6 +87,47 @@ std::optional<AnalysisJob> AnalysisJobService::findById(std::int64_t job_id) {
     return repository_->findById(job_id);
 }
 
+std::vector<AnalysisJob> AnalysisJobService::listRecent(int limit, int offset) {
+    return repository_->listRecent(limit, offset);
+}
+
+AnalysisJobDeleteResult AnalysisJobService::deleteById(std::int64_t job_id) {
+    auto result = repository_->deleteById(job_id);
+    if (result.status != AnalysisJobDeleteStatus::Deleted || result.image_path.empty()) {
+        if (result.status == AnalysisJobDeleteStatus::Failed) setLastError(repository_->lastError());
+        return result;
+    }
+    std::error_code ec;
+    std::filesystem::remove(result.image_path, ec);
+    result.file_cleanup_failed = static_cast<bool>(ec);
+    if (ec) setLastError("cannot remove deleted job image: " + ec.message());
+    return result;
+}
+
+AnalysisJobsDeleteResult AnalysisJobService::deleteUnprotectedTerminalJobs() {
+    auto result = repository_->deleteUnprotectedTerminalJobs();
+    if (!result.ok) {
+        setLastError(repository_->lastError());
+        return result;
+    }
+    for (const auto& image_path : result.image_paths) {
+        if (image_path.empty()) continue;
+        std::error_code ec;
+        std::filesystem::remove(image_path, ec);
+        if (ec) ++result.file_cleanup_failed;
+    }
+    if (result.file_cleanup_failed > 0) {
+        setLastError("one or more deleted job images could not be removed");
+    }
+    return result;
+}
+
+std::int64_t AnalysisJobService::countJobs() {
+    const auto count = repository_->countJobs();
+    if (count < 0) setLastError(repository_->lastError());
+    return count;
+}
+
 std::string AnalysisJobService::lastError() const {
     std::lock_guard<std::mutex> lock(error_mutex_);
     return last_error_;

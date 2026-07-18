@@ -3,6 +3,14 @@ server:
   websocket_port: 9000
   snapshot_dir: "snapshots"
 
+stream_sampling:
+  enabled: true
+  rtsp_url: "rtsp://127.0.0.1:8554/live"
+  interval_seconds: 5
+  device_id: "behavior-camera-01"
+  camera_id: 1
+  jpeg_quality: 3
+
 inference:
   engine_path: "models/engine/yolov8n_fp16.engine"
   input_width: 640
@@ -29,4 +37,3 @@ alarm:
 logging:
   level: "info"
   file: "logs/server.log"
-

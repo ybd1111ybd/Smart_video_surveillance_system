@@ -12,6 +12,12 @@ const detail = contract.alarmDetail(contract.unwrap({
 }));
 if (detail.detections[0].type !== "smoking") process.exit(2);
 
+const jobs = contract.jobPage(contract.unwrap({
+  version: "1.0", code: "OK", message: "success",
+  data: { items: [{ job_id: 80, status: "completed", image_url: "/api/v1/analysis/jobs/80/image", result: { behaviors: [] } }], pagination: { limit: 8, offset: 0, count: 1, total: 80 } }
+}));
+if (jobs.items[0].job_id !== 80) process.exit(5);
+
 const event = contract.event({ version: "1.0", event_id: "alarm-1-started",
   event_type: "alarm.started", occurred_at: "2026-07-17 10:00:00.000", data: { alarm_id: 1 } });
 if (event.event_type !== "alarm.started") process.exit(3);
@@ -21,4 +27,4 @@ try { contract.unwrap({ version: "0.9", code: "OK", message: "success", data: {}
 catch (_) { rejected = true; }
 if (!rejected) process.exit(4);
 
-console.log("Web API contract probe passed: envelope, alarm page, detail, version rejection");
+console.log("Web API contract probe passed: envelope, alarm/job pages, detail, version rejection");

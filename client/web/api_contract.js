@@ -46,6 +46,31 @@
     return data;
   }
 
+  function jobPage(data) {
+    object(data, "抓拍分页数据");
+    if (!Array.isArray(data.items)) throw new Error("抓拍分页缺少 items");
+    object(data.pagination, "pagination");
+    for (const field of ["limit", "offset", "count", "total"]) {
+      if (!Number.isInteger(data.pagination[field]) || data.pagination[field] < 0) {
+        throw new Error(`pagination.${field} 无效`);
+      }
+    }
+    for (const job of data.items) {
+      object(job, "抓拍任务");
+      if (!Number.isInteger(job.job_id) || job.job_id <= 0 || typeof job.status !== "string") {
+        throw new Error("抓拍任务缺少有效 job_id/status");
+      }
+      if (job.image_url !== null && typeof job.image_url !== "string") {
+        throw new Error("抓拍任务 image_url 无效");
+      }
+      if (job.result !== null) {
+        object(job.result, "抓拍分析结果");
+        if (!Array.isArray(job.result.behaviors)) throw new Error("抓拍分析结果缺少 behaviors");
+      }
+    }
+    return data;
+  }
+
   function event(message) {
     object(message, "WebSocket 事件");
     if (message.version !== "1.0" || typeof message.event_type !== "string" ||
@@ -56,5 +81,5 @@
     return message;
   }
 
-  return { unwrap, alarmPage, alarmDetail, event };
+  return { unwrap, alarmPage, alarmDetail, jobPage, event };
 }));

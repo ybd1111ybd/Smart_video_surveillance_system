@@ -346,12 +346,12 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    CAM[OV5640 capture] --> STREAM[H.264 / RTSP live]
+    CAM[OV5640 single-owner capture] --> STREAM[320x240 at 15 fps H.264 / RTSP]
     STREAM --> MTX[MediaMTX WebRTC]
     MTX --> WEB[Browser live monitor]
-    CAM --> JPEG[Periodic JPEG evidence]
-    JPEG --> QUEUE[Durable upload queue]
-    QUEUE --> JOB[Authenticated image job]
+    MTX --> SAMPLE[AI server samples one frame every 5 seconds]
+    SAMPLE --> JPEG[320x240 JPEG evidence]
+    JPEG --> JOB[Authenticated image job]
     JOB --> MODEL[Smoking/phone-call model]
     MODEL --> RULE[Temporal confirmation]
     RULE --> STORE[SQLite alarm lifecycle]
@@ -359,14 +359,16 @@ flowchart LR
     API --> WEB
 ```
 
-板卡向 MediaMTX 发布低分辨率实时流，并按周期抓拍证据照片可靠上传。服务器将多个
-单帧候选组成短时观测窗口，只有达到命中阈值才创建告警，连续未命中后恢复。浏览器
-通过 WebRTC 查看实时画面，通过受保护 HTTP 获取证据 JPEG，并用 Canvas 绘制原图
-坐标检测框。当前板卡 realtime/snapshot 互斥，二者并行需要 ADR 0007 所述的统一采集
-或退化方案。
+板卡由单一进程持续采集 OV5640 320x240@15 视频并向 MediaMTX 发布，不再为周期
+证据停止 publisher。AI 服务器每 5 秒作为独立 RTSP reader 解码一张 JPEG，提交现有
+图片任务；服务器将多个单帧候选组成短时观测窗口，只有达到命中阈值才创建告警，连续
+未命中后恢复。浏览器通过 WebRTC 查看同一路实时画面，通过受保护 HTTP 获取证据 JPEG，
+并用 Canvas 绘制原图坐标检测框。板卡 1280x720 分时抓拍和持久上传队列按 ADR 0008
+保留为高分辨率/断网回退，默认方案与取舍见 ADR 0009。
 
 产品决策见 `harness/decisions/0006-single-behavior-guard-product.md` 和
-`harness/decisions/0007-browser-live-video-and-evidence-overlay.md`，图片任务接口见
+`harness/decisions/0007-browser-live-video-and-evidence-overlay.md`、
+`harness/decisions/0009-continuous-vga-stream-sampling.md`，图片任务接口见
 `harness/contracts/image_analysis_api.md`。
 
 ## 6. 边缘端架构设计
